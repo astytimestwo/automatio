@@ -15,6 +15,12 @@ const HELP = `${BRAND.name} — live debugger
   ${BRAND.name} trace <trace directory> [--port N] [--open]
       Open a saved run and scrub through it.
 
+  ${BRAND.name} report [trace directory] [-o <file>] [--max-frames N] [--open]
+      Write one self-contained HTML file for a saved run: the steps, each heal with its
+      screenshot and checks, the output, and a scrubbable replay. It opens from disk with
+      no server and loads nothing from the network. Without a directory: the latest run
+      under ./${BRAND.dir}/traces. Default output: report.html inside the trace directory.
+
   ${BRAND.name} promote <script or directory...> [--cache <file or directory>] [--include-fragile] [--write]
       Move cached heals into the script source. Prints a diff that replaces each broken
       selector with its healed locator; nothing is changed without --write. With --write
@@ -134,6 +140,21 @@ async function main(): Promise<void> {
       return;
     }
     throw new Error('Use: agent start | wait | answer | stop');
+  }
+  if (command === 'report') {
+    const { writeReport } = await import('./report.ts');
+    const { listTraceDirs } = await import('./traces.ts');
+    const given = target && !target.startsWith('-') ? resolve(target) : undefined;
+    const dir = given ?? listTraceDirs([resolve(process.cwd(), BRAND.dir, 'traces')])[0];
+    if (!dir) throw new Error(`No saved run under ./${BRAND.dir}/traces. Give a trace directory.`);
+    const outIndex = args.indexOf('-o');
+    const out = outIndex >= 0 ? args[outIndex + 1] : option(args, 'out');
+    const maxFrames = option(args, 'max-frames');
+    const result = writeReport({ traceDir: dir, out: out ? resolve(out) : undefined, maxFrames: maxFrames ? Number(maxFrames) : undefined });
+    const frames = result.frames.kept < result.frames.total ? `${result.frames.kept} of ${result.frames.total} frames` : `${result.frames.kept} frames`;
+    console.log(`${result.file}\n${result.status} · ${result.heals} ${result.heals === 1 ? 'heal' : 'heals'} · ${frames} · ${(result.bytes / 1024 / 1024).toFixed(1)} MB`);
+    if (args.includes('--open')) openInBrowser(result.file);
+    return;
   }
   if (command === 'promote') {
     const { describePromotion, promote } = await import('./promote.ts');

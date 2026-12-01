@@ -398,9 +398,11 @@ function CacheTab({ state, connection }: { state: AppState; connection: Connecti
   const patched = new Set(state.run.cacheChanges.map((change) => change.key));
   const current = state.run.cacheFile;
   const caches = [...state.caches].sort((a, b) => (a.file === current ? -1 : b.file === current ? 1 : a.file.localeCompare(b.file)));
-  if (caches.length === 0) return <p class="hint">No selector cache yet. A heal writes one, and the next run uses it with no model call.</p>;
+  const readOnly = state.report !== null;
+  if (caches.length === 0) return <p class="hint">{readOnly ? 'This report was made without the selector cache file.' : 'No selector cache yet. A heal writes one, and the next run uses it with no model call.'}</p>;
   return (
     <div class="cache">
+      {readOnly && <p class="hint">The selector cache as it was when this report was made.</p>}
       {caches.map((cache) => {
         const healed = Object.entries(cache.data.steps).filter(([, entry]) => entry.heal !== null);
         return (
@@ -417,9 +419,11 @@ function CacheTab({ state, connection }: { state: AppState; connection: Connecti
                     <span class="mono entry-key">{key}</span>
                     {patched.has(key) && <span class="tag tag-ok">patched this run</span>}
                     {entry.heal!.fragile && <span class="tag tag-warn">fragile</span>}
-                    <button class="btn btn-icon btn-quiet" title="Delete this heal. The step falls back to its authored selector." aria-label={`Delete the heal for ${key}`} onClick={() => void connection.deleteCacheEntry(cache.file, key, 'heal')}>
-                      ×
-                    </button>
+                    {!readOnly && (
+                      <button class="btn btn-icon btn-quiet" title="Delete this heal. The step falls back to its authored selector." aria-label={`Delete the heal for ${key}`} onClick={() => void connection.deleteCacheEntry(cache.file, key, 'heal')}>
+                        ×
+                      </button>
+                    )}
                   </div>
                   <div class="diff">
                     <div class="diff-line diff-del">
@@ -443,9 +447,11 @@ function CacheTab({ state, connection }: { state: AppState; connection: Connecti
                     <span class="tag">blocker handler</span>
                     <span class="entry-key">{handler.description}</span>
                     {patched.has(handler.id) && <span class="tag tag-ok">learned this run</span>}
-                    <button class="btn btn-icon btn-quiet" title="Delete this handler" aria-label={`Delete the handler ${handler.description}`} onClick={() => void connection.deleteCacheEntry(cache.file, handler.id, 'handler')}>
-                      ×
-                    </button>
+                    {!readOnly && (
+                      <button class="btn btn-icon btn-quiet" title="Delete this handler" aria-label={`Delete the handler ${handler.description}`} onClick={() => void connection.deleteCacheEntry(cache.file, handler.id, 'handler')}>
+                        ×
+                      </button>
+                    )}
                   </div>
                   <div class="entry-meta mono">
                     when {locatorText(handler.trigger)} is present → {handler.dismiss.kind === 'escape' ? 'press Escape' : `click ${locatorText(handler.dismiss.locator)}`}

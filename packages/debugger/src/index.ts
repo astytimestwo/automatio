@@ -8,3 +8,5 @@ export { agentRoot, answerHeal, describeRequest, pendingRequest, resolveRunDir, 
 export type { WaitResult } from './agent-runs.ts';
 export { applyEdits, collectSourceFiles, describePromotion, findStepSites, planPromotion, promote, readCacheFiles, tokenize, unifiedDiff } from './promote.ts';
 export type { ManualItem, PromoteOptions, PromoteResult, PromotionEdit, PromotionPlan } from './promote.ts';
+export { buildReport, chooseFrames, writeReport } from './report.ts';
+export type { ReportOptions, ReportResult } from './report.ts';

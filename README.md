@@ -417,6 +417,24 @@ Every run writes a trace directory: the event log, sampled frames, and for each 
 exact context, response, token counts, cost and latency. A saved trace replays in the
 same UI, from the same events, so a 2 AM failure can be read the next morning.
 
+**A report you can attach.** `report` packs one run into a single HTML file: the steps,
+each heal with its annotated screenshot, element list, checks and timings, the output,
+the cache, and the scrubbable replay.
+
+```bash
+npx selfheal report                         # the latest run under .selfheal/traces
+npx selfheal report <trace directory> -o report.html --max-frames 100
+```
+
+It is the same UI in a read-only mode, fed from data inside the file. It opens from
+disk with no server, and its content security policy allows no network access at all,
+so it suits a CI artifact or an email. A run of a dozen steps is about 1 MB; frames are
+the bulk, and when there are more than `--max-frames` (default 200) the ones just before
+each step, heal and gate are kept first. Paths under the project and your home directory
+are shortened. A report holds what the trace holds, screenshots of the visited pages
+included: secrets were already blanked when the trace was written, but everything else
+on those pages is in the file, so share it as you would share the screenshots.
+
 ## Human takeover
 
 A step waits for a human when:
@@ -481,6 +499,7 @@ selector or decide that a risky step is safe any more than an API model can.
 | `get_heal` | what one heal sent and received, with the annotated screenshot as an image |
 | `list_heals` | the selector cache; each heal also as a descriptor and a Playwright expression, ready to paste into the script |
 | `delete_heal` | removes one heal from the cache |
+| `export_report` | writes the single-file HTML report for a run and returns its path |
 | `promote_heals` | the diff that moves cached heals into the script source; applies it only with `write: true` |
 | `chaos_scoreboard` | the latest measured scoreboard |
 
@@ -756,7 +775,7 @@ on; less on a desktop). If you want the amber state sooner on camera, lower
 packages/protocol   Zod schemas: events, controls, cache file, frames, wire messages; the brand name
 packages/core       engine: step API, failure detection, healer, validation, cache, cost,
                     driver interface, Playwright adapter, providers          (npm name: selfheal)
-packages/debugger   local server, web UI, CLI (debug, trace, mcp)
+packages/debugger   local server, web UI, CLI (debug, trace, report, promote, mcp, agent)
 packages/chaos      mock portal, mutation engine, scenarios, eval runner, demo
 examples/           export-invoice.ts, billing-ops.ts, pay-invoice.ts
 scripts/            env-check, fast-path overhead, UI screenshot checks, rename

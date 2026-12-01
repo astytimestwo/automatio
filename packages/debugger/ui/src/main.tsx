@@ -10,7 +10,7 @@ import { Viewport } from './viewport.tsx';
 const params = new URLSearchParams(location.search);
 const store = new Store(params.get(TOKEN_PARAM) ?? '');
 const connection = new Connection(store);
-document.title = `${BRAND.title} debugger`;
+if (!connection.report) document.title = `${BRAND.title} debugger`;
 
 const STATE_LABEL: Record<string, string> = {
   idle: 'Idle',
@@ -161,6 +161,7 @@ function App() {
   const run = state.run;
   const session = state.session;
   const replay = state.replay;
+  const report = state.report;
   const live = !replay;
   const healing = run.steps.some((step) => step && step.status === 'healing');
   const human = run.state === 'awaiting-human' || run.state === 'human-control';
@@ -194,6 +195,8 @@ function App() {
       const current = store.state;
       const steps = current.run.steps.filter(Boolean);
       const key = event.key.toLowerCase();
+      // A report has nothing to run, control or switch to.
+      if (current.report && ['r', 'p', 't', 'h', 'c'].includes(key)) return;
       if (key === 'r' && current.session?.script && !current.session.running) doRun();
       else if (key === 'p' && current.session?.engineConnected) connection.control({ type: current.run.state === 'paused' ? 'resume' : 'pause' });
       else if (key === 't' && current.session?.engineConnected) connection.control({ type: 'takeover' });
@@ -215,7 +218,7 @@ function App() {
   const done = steps.filter((step) => !['running', 'healing', 'gated'].includes(step.status)).length;
 
   return (
-    <div class={`app state-${run.state}${healing ? ' is-healing' : ''}`}>
+    <div class={`app state-${run.state}${healing ? ' is-healing' : ''}${report ? ' is-report' : ''}`}>
       <header class="topbar">
         <div class="brand" aria-label={BRAND.title}>
           <span class="brand-mark" aria-hidden="true" />
@@ -223,9 +226,14 @@ function App() {
         </div>
         <div class="workflow" title={session?.script ?? ''}>
           {run.workflow ? <span class="workflow-name">{run.workflow}</span> : <span class="workflow-name is-empty">{session?.script ? session.script.split(/[\\/]/).pop() : 'no script'}</span>}
-          {replay && <span class="tag tag-replay">replay · {replay.id}</span>}
+          {replay && <span class="tag tag-replay">{report ? 'report' : 'replay'} · {replay.id}</span>}
+          {report && (
+            <span class="report-note" title={report.frames.kept < report.frames.total ? `${report.frames.kept} of ${report.frames.total} recorded frames are in this file` : 'Every recorded frame is in this file'}>
+              saved {report.generatedAt.slice(0, 16).replace('T', ' ')} UTC
+            </span>
+          )}
         </div>
-        <nav class="views" aria-label="Views">
+        <nav class="views" aria-label="Views" hidden={report !== null}>
           <button class={`view${state.view === 'run' ? ' is-active' : ''}`} onClick={() => store.update((next) => void (next.view = 'run'))}>
             Run
           </button>
@@ -234,7 +242,7 @@ function App() {
           </button>
           <TracesMenu state={state} />
         </nav>
-        <div class="controls">
+        <div class="controls" hidden={report !== null}>
           {replay ? (
             <button class="btn" onClick={() => connection.closeTrace()}>
               Back to live

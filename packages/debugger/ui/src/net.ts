@@ -1,4 +1,4 @@
-import { BRAND, type ControlInput, type EngineEvent, type FrameMeta, ROLE_PARAM, type ServerCommand, TOKEN_PARAM, WS_PATH, WireMessage, decodeFrame, makeControl } from '@selfheal/protocol';
+import { BRAND, type ControlInput, type EngineEvent, type FrameMeta, REPORT_DATA_ELEMENT, REPORT_DATA_VERSION, ROLE_PARAM, type ReportData, type ServerCommand, TOKEN_PARAM, WS_PATH, WireMessage, decodeFrame, makeControl } from '@selfheal/protocol';
 import { type CacheListing, type Store, applyEvent, autoSelect, emptyRun, foldEvents } from './store.ts';
 
 /** The latest screencast frame, kept outside the reactive state: it changes many times a second. */
@@ -7,9 +7,23 @@ export interface FrameSink {
   clear(): void;
 }
 
+/** The run embedded in the page, when the page is a standalone report. */
+function embeddedReport(): ReportData | null {
+  const text = document.getElementById(REPORT_DATA_ELEMENT)?.textContent;
+  if (!text) return null;
+  try {
+    const data = JSON.parse(text) as ReportData;
+    return data.version === REPORT_DATA_VERSION && Array.isArray(data.events) ? data : null;
+  } catch {
+    return null;
+  }
+}
+
 export class Connection {
   private socket: WebSocket | null = null;
   private readonly store: Store;
+  /** Set in a standalone report: everything is served from the page itself and nothing is sent anywhere. */
+  readonly report: ReportData | null = embeddedReport();
   private sink: FrameSink | null = null;
   private lastFrame: { bitmap: ImageBitmap | HTMLImageElement; meta: FrameMeta } | null = null;
   private decoding = false;
@@ -34,6 +48,17 @@ export class Connection {
   }
 
   connect(): void {
+    const report = this.report;
+    if (report) {
+      this.store.update((state) => {
+        state.connected = true;
+        state.report = { id: report.id, generatedAt: report.generatedAt, frames: report.frames };
+        state.caches = report.cache ? [report.cache] : [];
+        state.replay = { id: report.id, events: report.events, position: report.events.length, playing: false };
+      });
+      this.seek(report.events.length);
+      return;
+    }
     const url = new URL(WS_PATH, location.href);
     url.protocol = 'ws:';
     url.searchParams.set(ROLE_PARAM, 'ui');
@@ -180,15 +205,18 @@ export class Connection {
   }
 
   fileUrl(traceId: string, path: string): string {
+    if (this.report) return this.report.images[path] ? `data:image/jpeg;base64,${this.report.images[path]}` : '';
     return `/api/traces/${encodeURIComponent(traceId)}/file?path=${encodeURIComponent(path)}&${TOKEN_PARAM}=${this.token}`;
   }
 
   async text(traceId: string, path: string): Promise<string> {
+    if (this.report) return this.report.texts[path] ?? '';
     const response = await fetch(this.fileUrl(traceId, path));
     return response.ok ? response.text() : '';
   }
 
   async loadCaches(): Promise<void> {
+    if (this.report) return;
     try {
       const result = await this.api<{ caches: CacheListing[] }>('/api/cache');
       this.store.update((state) => {
@@ -205,6 +233,7 @@ export class Connection {
   }
 
   async loadTraces(): Promise<void> {
+    if (this.report) return;
     try {
       const result = await this.api<{ traces: AppTraces }>('/api/traces');
       this.store.update((state) => {
@@ -253,6 +282,8 @@ export class Connection {
     for (let i = clamped - 1; i >= 0; i--) {
       const event = replay.events[i]!;
       if (event.type === 'frame' && event.file) {
+        // In a report, frames that were left out to keep the file small have no image.
+        if (this.report && !this.report.images[event.file]) continue;
         const image = new Image();
         const meta = event.meta;
         image.onload = () => {

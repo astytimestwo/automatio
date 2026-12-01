@@ -293,6 +293,8 @@ export interface AppState {
   events: EngineEvent[];
   run: RunView;
   replay: ReplayState | null;
+  /** Set when the page is a standalone report: there is no server, only the embedded run. */
+  report: { id: string; generatedAt: string; frames: { kept: number; total: number } } | null;
   selected: number | null;
   /** True once the user picked a step by hand: selection then stops following the run. */
   pinned: boolean;
@@ -316,7 +318,7 @@ export class Store {
   private scheduled = false;
 
   constructor(token: string) {
-    this.state = { token, connected: false, session: null, view: 'run', events: [], run: emptyRun(), replay: null, selected: null, pinned: false, tab: 'timeline', stdio: [], notice: null, exit: null, scoreboard: null, caches: [], traces: [], frameMeta: null, frameCount: 0, now: Date.now() };
+    this.state = { token, connected: false, session: null, view: 'run', events: [], run: emptyRun(), replay: null, report: null, selected: null, pinned: false, tab: 'timeline', stdio: [], notice: null, exit: null, scoreboard: null, caches: [], traces: [], frameMeta: null, frameCount: 0, now: Date.now() };
   }
 
   subscribe(listener: Listener): () => void {

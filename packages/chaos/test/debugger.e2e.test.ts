@@ -3,9 +3,10 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { after, before, test } from 'node:test';
 import { ACCOUNT, type Portal, chromiumLaunchOptions, startPortal } from '@selfheal/chaos';
-import { type DebuggerHandle, startDebugger } from '@selfheal/debugger';
+import { type DebuggerHandle, startDebugger, writeReport } from '@selfheal/debugger';
 import { chromium } from 'playwright';
 
 type Browser = Awaited<ReturnType<typeof chromium.launch>>;
@@ -182,6 +183,61 @@ test('the debugger shows a healing run live, then replays it from the trace', as
     const middle = await until(page, 'the scrubber to move', (state) => state.replay !== null && state.replay.position < state.replay.total);
     assert.ok(middle.steps.length < liveSteps.length && middle.finished === null, 'a third of the way in, the run is not finished');
     await page.waitForFunction(() => (window as unknown as { __debuggerState(): any }).__debuggerState().frameCount > 0);
+
+    // ---- a standalone report: the same run from one file, offline, with no server
+    const report = writeReport({ traceDir: join(dir, 'traces', traceId) });
+    assert.equal(report.status, 'passed');
+    assert.equal(report.heals, 1);
+    assert.ok(report.frames.kept > 0);
+    const html = readFileSync(report.file, 'utf8');
+    assert.ok(!html.includes(dir), 'paths of this machine are not in the report');
+    assert.ok(!html.includes(ACCOUNT.password), 'the password is not in the report');
+    assert.ok(!html.includes(handle.token), 'the debugger token is not in the report');
+    const offline = await browser.newContext({ viewport: { width: 1500, height: 880 }, offline: true });
+    try {
+      const sheet = await offline.newPage();
+      const requests: string[] = [];
+      const problems: string[] = [];
+      sheet.on('request', (request) => requests.push(request.url()));
+      sheet.on('pageerror', (error) => problems.push(String(error)));
+      sheet.on('console', (message) => void (message.type() === 'error' && problems.push(message.text())));
+      await sheet.goto(pathToFileURL(report.file).href);
+      const shown = await until(sheet, 'the report to show the run', (state) => state.replay !== null && state.finished !== null);
+      assert.deepEqual(shown.steps, liveSteps, 'the report ends in the same state as the live run');
+      assert.equal(await sheet.locator('.summary-line').innerText(), done.finished!.summary);
+      assert.match(await sheet.title(), /^export-invoice · passed · /);
+      assert.match(await sheet.locator('.tag-replay').innerText(), /^report · /);
+      // Nothing to run or control in a report.
+      assert.equal(await sheet.locator('.controls').isVisible(), false);
+      assert.equal(await sheet.locator('.views').isVisible(), false);
+      await sheet.waitForFunction(() => (window as unknown as { __debuggerState(): any }).__debuggerState().frameCount > 0);
+      await sheet.keyboard.press('2');
+      await sheet.locator('.heal .shot img').waitFor({ timeout: 5000 });
+      assert.ok(await sheet.locator('.heal .shot img').evaluate((image: HTMLImageElement) => image.complete && image.naturalWidth > 200), 'the annotated screenshot is in the file');
+      await sheet.locator('.heal .tree .tree-hit').waitFor({ timeout: 5000 });
+      assert.ok((await sheet.locator('.heal .checks li.check-ok').count()) >= 4);
+      await sheet.keyboard.press('3');
+      await sheet.locator('.output .grid tbody tr').first().waitFor({ timeout: 5000 });
+      assert.equal(await sheet.locator('.output .grid tbody tr').count(), 8);
+      await sheet.keyboard.press('4');
+      await sheet.locator('.entry.is-patched .diff').waitFor({ timeout: 5000 });
+      assert.equal(await sheet.locator('.entry .btn-icon').count(), 0, 'the cache cannot be edited from a report');
+      // Scrubbing works from the embedded frames.
+      await sheet.locator('.scrubber input[type=range]').evaluate((input: HTMLInputElement, value) => {
+        input.value = String(value);
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+      }, Math.floor(shown.replay!.total / 3));
+      const earlier = await until(sheet, 'the report to scrub', (state) => state.replay !== null && state.replay.position < state.replay.total);
+      assert.ok(earlier.steps.length < liveSteps.length && earlier.finished === null);
+      // Keys that would run or control something do nothing.
+      await sheet.keyboard.press('r');
+      await sheet.keyboard.press('c');
+      assert.equal(await sheet.locator('.main').isVisible(), true);
+      assert.deepEqual(requests.filter((url) => !url.startsWith('file:') && !url.startsWith('data:')), [], 'the report asks the network for nothing');
+      assert.deepEqual(problems, []);
+    } finally {
+      await offline.close();
+    }
 
     // ---- deleting a cache entry from the UI
     await page.getByRole('button', { name: 'Back to live' }).click();

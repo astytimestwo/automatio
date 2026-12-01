@@ -52,6 +52,9 @@ kbd { font: 11px var(--mono); border: 1px solid var(--border-strong); border-rad
 .view:hover { color: var(--text); background: var(--hover); }
 .view.is-active { color: var(--text); background: var(--raised); }
 .controls { display: flex; align-items: center; gap: 6px; margin-left: auto; }
+[hidden] { display: none !important; }
+.report-note { color: var(--faint); font-size: 11px; white-space: nowrap; }
+.is-report .telemetry { margin-left: auto; }
 .telemetry { display: flex; align-items: center; gap: 14px; padding-left: 14px; border-left: 1px solid var(--border); height: 20px; }
 .metric { display: flex; align-items: baseline; gap: 6px; }
 .metric-label { color: var(--faint); font-size: 11px; }

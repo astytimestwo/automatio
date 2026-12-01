@@ -14,8 +14,9 @@ import { digestRun, listTraceDirs, locatorAsCode, readTraceEvents } from './trac
  *
  * It is deliberately read-mostly. The tools that change anything are `run_script`
  * and `start_run` (run a script the agent names, as the user would), `delete_heal`
- * (removes one entry from the cache file) and `promote_heals` with `write: true`
- * (edits the script source; without that flag it only returns a diff).
+ * (removes one entry from the cache file), `promote_heals` with `write: true`
+ * (edits the script source; without that flag it only returns a diff) and
+ * `export_report` (writes one HTML file into the run's trace directory).
  *
  * The protocol is JSON-RPC 2.0, one message per line. It is implemented here
  * directly: the server needs four methods, not an SDK.
@@ -303,6 +304,30 @@ export function createTools(options: McpOptions): ToolDefinition[] {
         writeFileSync(temp, stableStringify(cache));
         renameSync(temp, file);
         return text(`Removed the heal for "${String(args.step)}" from ${file}.`);
+      },
+    },
+    {
+      name: 'export_report',
+      description: 'Write one self-contained HTML report for a saved run (steps, heals with screenshots and checks, output, scrubbable replay). The file opens from disk without a server and loads nothing from the network. Returns its path, to hand to the user or attach to a CI job.',
+      inputSchema: {
+        type: 'object',
+        properties: {
+          run: { type: 'string', description: 'Run id, as shown by list_runs. Default: the latest run.' },
+          max_frames: { type: 'integer', minimum: 1, description: 'Upper limit on embedded screencast frames. Default 200.' },
+        },
+        additionalProperties: false,
+      },
+      async run(args) {
+        const { writeReport } = await import('./report.ts');
+        const dirs = listTraceDirs(traceRoots);
+        const dir = args.run === undefined ? dirs[0] : dirs.find((candidate) => basename(candidate) === String(args.run));
+        if (!dir) return failure(args.run === undefined ? 'No saved runs yet.' : `No run "${String(args.run)}".`);
+        try {
+          const result = writeReport({ traceDir: dir, maxFrames: typeof args.max_frames === 'number' ? args.max_frames : undefined });
+          return text({ file: result.file, status: result.status, heals: result.heals, frames: result.frames, megabytes: Number((result.bytes / 1024 / 1024).toFixed(2)), note: 'The report contains screenshots of the pages the run visited.' });
+        } catch (error) {
+          return failure(String(error instanceof Error ? error.message : error));
+        }
       },
     },
     {

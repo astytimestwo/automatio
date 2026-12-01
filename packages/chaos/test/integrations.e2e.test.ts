@@ -2,7 +2,7 @@
 // provider, the command provider, the hooks, and the MCP server.
 import assert from 'node:assert/strict';
 import { type ChildProcessWithoutNullStreams, spawn } from 'node:child_process';
-import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { type Server, createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
@@ -212,7 +212,7 @@ test('MCP: an agent can run a script, read the run and its heals, and review the
     assert.equal(hello.result.serverInfo.name, 'selfheal');
     client.notify('notifications/initialized');
     const listed = await client.request('tools/list');
-    assert.deepEqual(listed.result.tools.map((tool: any) => tool.name).sort(), ['answer_heal', 'chaos_scoreboard', 'delete_heal', 'get_heal', 'get_run', 'list_heals', 'list_runs', 'run_script', 'start_run', 'stop_run', 'wait_for_run']);
+    assert.deepEqual(listed.result.tools.map((tool: any) => tool.name).sort(), ['answer_heal', 'chaos_scoreboard', 'delete_heal', 'export_report', 'get_heal', 'get_run', 'list_heals', 'list_runs', 'promote_heals', 'run_script', 'start_run', 'stop_run', 'wait_for_run']);
     for (const tool of listed.result.tools) assert.equal(tool.inputSchema.type, 'object');
     assert.equal((await client.request('no/such/method')).error.code, -32601);
     assert.match((await client.tool('get_run', { trace: 'latest' })).content[0]!.text!, /No such run/);
@@ -242,6 +242,15 @@ test('MCP: an agent can run a script, read the run and its heals, and review the
     const image = heal.content.find((part) => part.type === 'image');
     assert.ok(image && image.mimeType === 'image/jpeg' && image.data!.length > 2000);
     assert.ok((await client.tool('get_heal', { heal: '../../etc' })).isError, 'heal ids cannot be used to read other files');
+
+    // One file to hand to a person: the report of that run.
+    const exported = JSON.parse((await client.tool('export_report', { run: runs[0].trace })).content[0]!.text!);
+    assert.equal(exported.file, join(dir, '.selfheal', 'traces', runs[0].trace, 'report.html'));
+    assert.deepEqual([exported.status, exported.heals], ['passed', 1]);
+    assert.ok(existsSync(exported.file) && exported.megabytes > 0.3);
+    assert.ok((await client.tool('export_report', { run: '../..' })).isError);
+    // Promotion looks only at the project's own files; here there is no script to edit.
+    assert.match((await client.tool('promote_heals', { sources: ['.'] })).content[0]!.text!, /1 heal in the cache: 0 can move into the source, 1 needs a manual edit\.[\s\S]*step not found/);
 
     // The cache as something an agent can turn into a source change.
     const heals = JSON.parse((await client.tool('list_heals')).content[0]!.text!);

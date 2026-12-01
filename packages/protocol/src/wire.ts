@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { CacheFile } from './cache.ts';
 import { Control } from './controls.ts';
 import { EngineEvent, PROTOCOL_VERSION } from './events.ts';
 
@@ -160,3 +161,28 @@ export type WireMessage = z.infer<typeof WireMessage>;
 export const WS_PATH = '/ws';
 export const TOKEN_PARAM = 'token';
 export const ROLE_PARAM = 'role';
+
+/** Id of the element that holds a standalone report's data. */
+export const REPORT_DATA_ELEMENT = 'report-data';
+export const REPORT_DATA_VERSION = 1;
+
+/**
+ * One run's trace with its files inline: what a standalone HTML report embeds. The
+ * debugger UI replays it without a server.
+ */
+export const ReportData = z.object({
+  version: z.literal(REPORT_DATA_VERSION),
+  /** The trace's id (its directory name). */
+  id: z.string(),
+  generatedAt: z.string(),
+  events: z.array(EngineEvent),
+  /** JPEG files of the trace by relative path, base64. */
+  images: z.record(z.string(), z.string()),
+  /** Text files of the trace by relative path. */
+  texts: z.record(z.string(), z.string()),
+  /** Screencast frames embedded, out of those the trace holds. */
+  frames: z.object({ kept: z.number().int(), total: z.number().int() }),
+  /** The workflow's selector cache as it was when the report was made. */
+  cache: z.object({ file: z.string(), data: CacheFile }).nullable(),
+});
+export type ReportData = z.infer<typeof ReportData>;
