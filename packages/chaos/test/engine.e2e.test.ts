@@ -1,11 +1,13 @@
 // Browser tests: the engine against the mock portal in a real Chromium.
 // They use test adapters, never a model, so they say nothing about healing quality.
 import assert from 'node:assert/strict';
-import { mkdtempSync, readFileSync, readdirSync, statSync } from 'node:fs';
+import { mkdtempSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { after, before, test } from 'node:test';
 import { ACCOUNT, EXPORT_TARGET, type MutationSpec, type Portal, billingOpsWorkflow, chromiumLaunchOptions, exportInvoice, exportInvoiceWorkflow, invoiceRows, signIn, startPortal } from '@selfheal/chaos';
+import { promote } from '@selfheal/debugger';
 import type { EngineEvent } from '@selfheal/protocol';
 import { chromium } from 'playwright';
 import { ExtractionError, type HealProvider, type HealRequest, type SelfhealOptions, StepError, selfheal } from 'selfheal';
@@ -106,6 +108,72 @@ test('a heal is validated, cached, and the next run makes no LLM call', async ()
       assert.equal(events.filter((event) => event.type.startsWith('heal.')).length, 0);
     }, { portal, dir });
     assert.equal(portal.log().filter((entry) => entry.type === 'export').length, 1);
+  } finally {
+    await portal.stop();
+  }
+});
+
+test('a heal promoted into the script runs from the source alone: no cached heal, no model call', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'e2e-'));
+  // A script of its own, so that the test can edit its source.
+  const script = join(dir, 'flow.ts');
+  writeFileSync(
+    script,
+    [
+      'export async function flow(h: any, baseUrl: string, who: { email: string; password: string }): Promise<void> {',
+      '  await h.goto(`${baseUrl}/login`);',
+      "  await h.fill('Email field', '#email', who.email);",
+      "  await h.fill('Password field', '#password', who.password, { secret: true });",
+      "  await h.click('Sign in button', 'button.login-submit', { expect: { url: /\\/dashboard/ } });",
+      '  await h.goto(`${baseUrl}/invoices/INV-1042`);',
+      `  await h.click('Export Invoice button', '.invoice-toolbar button:has-text("Export Invoice")', { expect: { download: true } });`,
+      '}',
+      '',
+    ].join('\n'),
+  );
+  type Flow = (h: unknown, baseUrl: string, who: typeof credentials) => Promise<void>;
+  const load = async (version: string): Promise<Flow> => ((await import(`${pathToFileURL(script).href}?${version}`)) as { flow: Flow }).flow;
+  const portal = await startPortal({ mutations: [{ id: 'relabel-export' }], seed: 1 });
+  try {
+    const provider = new ScriptedProvider((request) => ({ ...none, outcome: 'target', target_ref: refOf(request, /^button "(Download PDF|Save as PDF|Get PDF copy)"/), confidence: 0.9, reason: 'The export button was relabelled.' }));
+    const before = await load('before');
+    await withRun([], { provider }, async ({ h }) => {
+      await before(h, portal.url, credentials);
+      const run = await h.done();
+      assert.equal(run.status, 'passed');
+      assert.equal(run.steps.find((step) => step.key === 'export-invoice-button')!.status, 'healed');
+    }, { portal, dir });
+    const cacheFile = join(dir, 'cache', 'e2e.json');
+    const healed = JSON.parse(readFileSync(cacheFile, 'utf8')).steps['export-invoice-button'].heal.locator;
+
+    const result = promote({ cwd: dir, sources: ['flow.ts'], caches: ['cache'], write: true });
+    assert.equal(result.written, true);
+    assert.equal(result.plan.edits.length, 1);
+    assert.equal(result.plan.manual.length, 0);
+    const source = readFileSync(script, 'utf8');
+    assert.ok(!source.includes('.invoice-toolbar'), 'the broken selector is gone from the source');
+    assert.ok(source.includes(`await h.click('Export Invoice button', { by: 'role', role: 'button', name: '${healed.name}', exact: true }, { expect: { download: true } });`), source);
+    assert.equal(JSON.parse(readFileSync(cacheFile, 'utf8')).steps['export-invoice-button'].heal, null);
+
+    // The edited script, against the same changed page: it passes on what is written in it.
+    portal.reset({ keepMutations: true });
+    const second = neverCalled() as ScriptedProvider;
+    const after = await load('after');
+    await withRun([], { provider: second }, async ({ h, events }) => {
+      await after(h, portal.url, credentials);
+      const run = await h.done();
+      assert.equal(run.status, 'passed');
+      assert.equal(second.requests.length, 0);
+      const step = run.steps.find((item) => item.key === 'export-invoice-button')!;
+      assert.equal(step.status, 'passed');
+      assert.equal(step.resolvedBy, 'authored');
+      assert.equal(events.filter((event) => event.type.startsWith('heal.')).length, 0);
+    }, { portal, dir });
+    assert.equal(portal.log().filter((entry) => entry.type === 'export').length, 1);
+    const cache = JSON.parse(readFileSync(cacheFile, 'utf8')).steps['export-invoice-button'];
+    assert.equal(cache.heal, null);
+    assert.deepEqual(cache.authored, healed);
+    assert.equal(cache.history.at(-1).event, 'promoted');
   } finally {
     await portal.stop();
   }

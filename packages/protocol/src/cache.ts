@@ -41,7 +41,7 @@ export type HealRecord = z.infer<typeof HealRecord>;
 
 export const HistoryItem = z.object({
   at: z.string(),
-  event: z.enum(['healed', 'stale-dropped', 'deleted']),
+  event: z.enum(['healed', 'stale-dropped', 'deleted', 'promoted']),
   from: z.string().nullable(),
   to: LocatorDescriptor.nullable(),
   model: z.string().nullable(),

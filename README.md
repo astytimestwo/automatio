@@ -241,6 +241,28 @@ history. Resolution order for a step: cached heal, then authored selector, then 
 heal. If a cached heal stops working and the authored selector works again, the stale
 heal is dropped.
 
+**Moving heals into the script.** The cache keeps a run alive when a selector breaks;
+later you may want the fix in the code itself. `promote` does that as a reviewed edit:
+
+```bash
+npx selfheal promote src            # prints a diff; changes nothing
+npx selfheal promote src --write    # edits the files, clears those heals from the cache
+```
+
+```diff
+-  await h.click('Export Invoice button', '.invoice-toolbar button:has-text("Export Invoice")', { expect: { download: true } });
++  await h.click('Export Invoice button', { by: 'role', role: 'button', name: 'Download PDF', exact: true }, { expect: { download: true } });
+```
+
+It finds a step by its intent and its written selector and replaces only the selector.
+It edits a line only when both are plain literals in the source and match what the cache
+recorded. Everything else is listed with the reason and the healed locator to paste:
+steps whose text is built from variables (the healed locator would hard-code one value),
+selectors held in a variable, scripts edited since the heal, heals that open a menu
+first, locators marked fragile (`--include-fragile` overrides), extraction fields, steps
+that run several times where only some runs needed a heal, and two workflows that healed
+one line differently. It runs no model and no browser, and never writes without `--write`.
+
 **Cost.** Cost is the token usage the API returned, including reasoning tokens,
 multiplied by a price table that records where and when each price was read
 (`DEFAULT_PRICES` in `packages/core/src/cost.ts`). A model with no price entry is refused
@@ -459,6 +481,7 @@ selector or decide that a risky step is safe any more than an API model can.
 | `get_heal` | what one heal sent and received, with the annotated screenshot as an image |
 | `list_heals` | the selector cache; each heal also as a descriptor and a Playwright expression, ready to paste into the script |
 | `delete_heal` | removes one heal from the cache |
+| `promote_heals` | the diff that moves cached heals into the script source; applies it only with `write: true` |
 | `chaos_scoreboard` | the latest measured scoreboard |
 
 A typical task: "the nightly export failed; find out why, heal it, and move the heals

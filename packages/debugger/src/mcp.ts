@@ -12,9 +12,10 @@ import { digestRun, listTraceDirs, locatorAsCode, readTraceEvents } from './trac
  * person works with the debugger: run a script, see which step failed and why,
  * read what a heal changed, and turn a cached heal into a source change.
  *
- * It is deliberately read-mostly. The two tools that change anything are
- * `run_script` (runs a script the agent names, as the user would) and
- * `delete_heal` (removes one entry from the cache file).
+ * It is deliberately read-mostly. The tools that change anything are `run_script`
+ * and `start_run` (run a script the agent names, as the user would), `delete_heal`
+ * (removes one entry from the cache file) and `promote_heals` with `write: true`
+ * (edits the script source; without that flag it only returns a diff).
  *
  * The protocol is JSON-RPC 2.0, one message per line. It is implemented here
  * directly: the server needs four methods, not an SDK.
@@ -302,6 +303,36 @@ export function createTools(options: McpOptions): ToolDefinition[] {
         writeFileSync(temp, stableStringify(cache));
         renameSync(temp, file);
         return text(`Removed the heal for "${String(args.step)}" from ${file}.`);
+      },
+    },
+    {
+      name: 'promote_heals',
+      description:
+        'Move cached heals into the script source: replaces each broken selector in the script with its healed locator. Returns a unified diff and a list of heals that need a manual edit. Nothing is changed unless "write" is true; with it the source files are edited and the promoted heals are cleared from the cache. Show the diff to the user before writing.',
+      inputSchema: {
+        type: 'object',
+        properties: {
+          sources: { type: 'array', items: { type: 'string' }, minItems: 1, description: 'Script files or directories to look in, relative to the project.' },
+          write: { type: 'boolean', description: 'Apply the diff. Default false: only show it.' },
+          include_fragile: { type: 'boolean', description: 'Also promote locators marked fragile. Default false.' },
+        },
+        required: ['sources'],
+        additionalProperties: false,
+      },
+      async run(args) {
+        const { describePromotion, promote } = await import('./promote.ts');
+        const sources = Array.isArray(args.sources) ? args.sources.map(String) : [];
+        if (sources.length === 0) return failure('Give at least one script file or directory in "sources".');
+        for (const source of sources) {
+          const path = resolve(cwd, source);
+          if (path !== cwd && !path.startsWith(cwd + sep)) return failure(`"${source}" is outside the project.`);
+        }
+        try {
+          const result = promote({ cwd, sources, caches: cacheDirs, includeFragile: args.include_fragile === true, write: args.write === true });
+          return text(describePromotion(result, { cwd }));
+        } catch (error) {
+          return failure(String(error instanceof Error ? error.message : error));
+        }
       },
     },
     {

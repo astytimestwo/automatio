@@ -15,6 +15,12 @@ const HELP = `${BRAND.name} — live debugger
   ${BRAND.name} trace <trace directory> [--port N] [--open]
       Open a saved run and scrub through it.
 
+  ${BRAND.name} promote <script or directory...> [--cache <file or directory>] [--include-fragile] [--write]
+      Move cached heals into the script source. Prints a diff that replaces each broken
+      selector with its healed locator; nothing is changed without --write. With --write
+      the files are edited and the promoted heals are cleared from the cache.
+      --cache  cache file or directory to read (default: ./${BRAND.dir})
+
   ${BRAND.name} mcp
       Serve the Model Context Protocol on standard input and output, so an AI coding
       agent can run scripts, heal their failing steps itself (no model API key needed),
@@ -128,6 +134,16 @@ async function main(): Promise<void> {
       return;
     }
     throw new Error('Use: agent start | wait | answer | stop');
+  }
+  if (command === 'promote') {
+    const { describePromotion, promote } = await import('./promote.ts');
+    const cache = option(args, 'cache');
+    const sources = args.slice(1).filter((arg, index, all) => !arg.startsWith('--') && all[index - 1] !== '--cache');
+    if (sources.length === 0) throw new Error('Give the script files or directories to look in, e.g. "promote src".');
+    const cwd = process.cwd();
+    const result = promote({ cwd, sources, caches: [cache ?? resolve(cwd, BRAND.dir)], includeFragile: args.includes('--include-fragile'), write: args.includes('--write') });
+    console.log(describePromotion(result, { cwd, color: process.stdout.isTTY === true && !process.env.NO_COLOR }));
+    return;
   }
   if (command === 'mcp') {
     const { serveMcp } = await import('./mcp.ts');

@@ -6,3 +6,5 @@ export { digestRun, listTraceDirs, locatorAsCode, readTraceEvents } from './trac
 export type { RunDigest } from './traces.ts';
 export { agentRoot, answerHeal, describeRequest, pendingRequest, resolveRunDir, startAgentRun, stopRun, waitForRun } from './agent-runs.ts';
 export type { WaitResult } from './agent-runs.ts';
+export { applyEdits, collectSourceFiles, describePromotion, findStepSites, planPromotion, promote, readCacheFiles, tokenize, unifiedDiff } from './promote.ts';
+export type { ManualItem, PromoteOptions, PromoteResult, PromotionEdit, PromotionPlan } from './promote.ts';
