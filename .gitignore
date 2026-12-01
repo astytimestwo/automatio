@@ -1,6 +1,9 @@
 node_modules/
 dist/
 *.tsbuildinfo
+# The examples and the demo write their cache and traces here. In your own project the
+# cache directory is meant to be committed; in this repository it is scratch data.
+/.selfheal/
 .selfheal/traces/
 .chaos/
 .playwright-mcp/

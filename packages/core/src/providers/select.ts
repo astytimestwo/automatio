@@ -11,7 +11,7 @@ import { OpenAiCompatibleProvider } from './openai-compatible.ts';
  *
  *   <PREFIX>_PROVIDER=gemini   (default)  GEMINI_API_KEY, <PREFIX>_MODEL
  *   <PREFIX>_PROVIDER=openai              <PREFIX>_BASE_URL or OPENAI_BASE_URL, <PREFIX>_API_KEY or OPENAI_API_KEY, <PREFIX>_MODEL
- *   <PREFIX>_PROVIDER=command             <PREFIX>_PROVIDER_COMMAND="my-agent --print"
+ *   <PREFIX>_PROVIDER=command             <PREFIX>_PROVIDER_COMMAND="my-agent --print", <PREFIX>_PROVIDER_INPUT=prompt|json
  *
  * Returns the provider, or the reason why there is none.
  */
@@ -32,7 +32,8 @@ export function providerFromEnvironment(options: ResolvedOptions): { provider: H
   if (kind === 'command') {
     const command = (readEnv('PROVIDER_COMMAND') ?? '').match(/(?:[^\s"']+|"[^"]*"|'[^']*')+/g)?.map((part) => part.replace(/^(["'])(.*)\1$/, '$2')) ?? [];
     if (command.length === 0) return { provider: null, reason: `${envName('PROVIDER_COMMAND')} is not set` };
-    return { provider: new CommandProvider({ command, model: options.model }), reason: null };
+    const input = readEnv('PROVIDER_INPUT') === 'json' ? 'json' : 'prompt';
+    return { provider: new CommandProvider({ command, model: options.model, input }), reason: null };
   }
   return { provider: null, reason: `unknown provider "${kind}" in ${envName('PROVIDER')} (use gemini, openai or command)` };
 }

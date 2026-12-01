@@ -146,7 +146,8 @@ export class Extractor {
     const driver = this.session.driver;
     const base: ReadOutcome = { ok: false, failure: 'not-found', problem: '', culprit: null, data: null, issues: [], rowCount: 0, columns: {}, firstRowPaths: {} };
     const rowsQuery = driver.query(rows);
-    const count = await rowsQuery.count();
+    const rowPaths = await rowsQuery.evaluateAll(onElements('paths'), null);
+    const count = rowPaths.length;
     if (count === 0) {
       if (allowEmpty) {
         const parsed = schema.safeParse([]);
@@ -154,7 +155,6 @@ export class Extractor {
       }
       return { ...base, culprit: 'rows', problem: `no items match ${describeLocator(rows)}` };
     }
-    const rowPaths = await rowsQuery.evaluateAll(onElements('paths'), null);
     const records: Array<Record<string, unknown>> = rowPaths.map(() => ({}));
     const columns: Record<string, string | null> = {};
     const firstRowPaths: Record<string, string | null> = {};

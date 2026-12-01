@@ -13,17 +13,22 @@
     "node": ">=22.18"
   },
   "scripts": {
-    "build": "tsc -b && npm run -w @selfheal/debugger build:ui",
-    "typecheck": "tsc -b",
+    "build": "tsc -b && tsc -p packages/debugger/ui && npm run -w @selfheal/debugger build:ui",
+    "typecheck": "tsc -b && tsc -p packages/debugger/ui",
     "clean": "node scripts/clean.mjs",
     "test": "npm run build && node --test \"packages/*/test/**/*.test.ts\"",
-    "test:unit": "node --test \"packages/*/test/**/*.test.ts\"",
     "env-check": "node scripts/env-check.ts",
     "portal": "node packages/chaos/dist/cli.js portal",
     "chaos": "node packages/chaos/dist/cli.js run",
     "demo": "node packages/chaos/dist/cli.js demo",
     "demo:reset": "node packages/chaos/dist/cli.js reset",
-    "rename": "node scripts/rename.mjs"
+    "rename": "node scripts/rename.mjs",
+    "test:only": "node --test \"packages/*/test/**/*.test.ts\"",
+    "debug": "node packages/debugger/dist/cli.js debug",
+    "trace": "node packages/debugger/dist/cli.js trace",
+    "mcp": "node packages/debugger/dist/cli.js mcp",
+    "overhead": "node scripts/fast-path-overhead.ts",
+    "chaos:list": "node packages/chaos/dist/cli.js list"
   },
   "devDependencies": {
     "@types/node": "^24.0.0",

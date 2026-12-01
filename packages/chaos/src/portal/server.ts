@@ -52,6 +52,7 @@ export class Portal {
   private readonly demo: boolean;
   /** Hand-edited page sources from the demo editor, by path. */
   private readonly overrides = new Map<string, PageSource>();
+  private demoInfo: { debuggerUrl: string | null; onReset: (() => void) | null } = { debuggerUrl: null, onReset: null };
   url = '';
 
   constructor(options: PortalOptions = {}) {
@@ -87,13 +88,18 @@ export class Portal {
   }
 
   /** Restores the portal to its initial state: data, sessions, the record of what happened, and hand edits. */
-  reset(options: { keepMutations?: boolean } = {}): void {
+  reset(options: { keepMutations?: boolean; keepEdits?: boolean } = {}): void {
     this.sessions.clear();
     this.truth = [];
     this.settings = { ...DEFAULT_SETTINGS };
     this.payments = [];
-    this.overrides.clear();
+    if (!options.keepEdits) this.overrides.clear();
     if (!options.keepMutations) this.mutations = [];
+  }
+
+  /** Links and callbacks for the demo page. */
+  setDemoInfo(info: { debuggerUrl?: string | null; onReset?: (() => void) | null }): void {
+    this.demoInfo = { debuggerUrl: info.debuggerUrl ?? this.demoInfo.debuggerUrl, onReset: info.onReset ?? this.demoInfo.onReset };
   }
 
   setMutations(mutations: MutationSpec[], seed: number): void {
@@ -284,6 +290,8 @@ export class Portal {
       if (path === '/__portal/log') return this.json(response, { log: this.truth, settings: this.settings, payments: this.payments });
       if (path === '/__portal/reset' && method === 'POST') {
         this.reset({ keepMutations: url.searchParams.get('keep') === '1' });
+        // From the demo page or the reset command: also clear the demo's selector cache.
+        if (url.searchParams.get('demo') === '1') this.demoInfo.onReset?.();
         return this.json(response, { ok: true });
       }
       if (path === '/__portal/mutations') {
@@ -355,7 +363,7 @@ export class Portal {
       const { demoPage } = await import('../demo/page.ts');
       response.statusCode = 200;
       response.setHeader('content-type', 'text/html; charset=utf-8');
-      response.end(demoPage());
+      response.end(demoPage({ debuggerUrl: this.demoInfo.debuggerUrl, email: ACCOUNT.email, password: ACCOUNT.password }));
       return;
     }
 

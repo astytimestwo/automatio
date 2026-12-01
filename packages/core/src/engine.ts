@@ -122,6 +122,8 @@ interface StepRuntime {
   handlerFired: boolean;
   /** Set once a human approved the gated action for the element at this DOM path. */
   approvedPath: string | null;
+  /** The look taken while the step was being announced, reused as the first probe. */
+  firstLook: { target: AuthoredTarget; snapshot: ProbeSnapshot; at: number } | null;
   tried: Array<{ source: string; selector: string; result: string }>;
   heals: string[];
 }
@@ -600,13 +602,24 @@ export class Session {
 
     let secret = options.secret === true;
     let displayValue: string | null = null;
+    let firstLook: StepRuntime['firstLook'] = null;
     if (value !== null) {
       if (secret) {
         this.redactor.add(value);
         displayValue = this.redactor.mask();
       } else if (action === 'fill') {
         // Show the value only when the field is known not to be a password field.
-        const known = authored ? await this.inputTypeOf(authored) : null;
+        // The look that answers this is kept and reused as the step's first probe.
+        if (authored) {
+          const cached = this.cache.resolution(key, authored).cached;
+          const target: AuthoredTarget = cached ? cached.locator : authored;
+          try {
+            firstLook = { target, snapshot: await probeOnce(this.driver.query(target), 'fill', this.riskConfig), at: Date.now() };
+          } catch {
+            firstLook = null;
+          }
+        }
+        const known = firstLook?.snapshot.info ? (firstLook.snapshot.info.inputType ?? 'other') : null;
         if (known === 'password') {
           secret = true;
           this.redactor.add(value);
@@ -632,21 +645,13 @@ export class Session {
       costUsd: 0,
       handlerFired: false,
       approvedPath: null,
+      firstLook,
       tried: [],
       heals: [],
     };
     this.summaries.push({ index, key, intent, action, status: 'failed', durationMs: 0, resolvedBy: 'none', llmCalls: 0, costUsd: 0, detectMs: null, recoveryMs: null, error: null });
     this.bus.emit({ type: 'step.started', index, key, intent, action, selector: authored === null ? null : describeLocator(authored), value: displayValue, secret, url: this.safeUrl() });
     return step;
-  }
-
-  private async inputTypeOf(target: AuthoredTarget): Promise<string | null> {
-    try {
-      const snapshot = await probeOnce(this.driver.query(target), 'fill', this.riskConfig, false);
-      return snapshot.info ? (snapshot.info.inputType ?? 'other') : null;
-    } catch {
-      return null;
-    }
   }
 
   finish(
@@ -906,7 +911,7 @@ export class Session {
       // ---- risk gate
       const approved = step.approvedPath !== null && step.approvedPath === info.path;
       if (!approved) {
-        const captcha = await this.captchaPresent();
+        const captcha = probe.snapshot.captcha && !(this.captchaHandledUrl !== null && this.captchaHandledUrl === this.driver.url());
         const decision = decideGate({
           authorRisk: step.options.risk,
           heuristics: this.options.risk.heuristics,
@@ -985,12 +990,17 @@ export class Session {
   private async probeAny(step: StepRuntime, candidates: Candidate[], budget: { quietMs: number; maxMs: number }): Promise<{ candidate: Candidate | null; snapshot: ProbeSnapshot }> {
     const handlerFires = new Map<string, number>();
     const revealed = new Set<Candidate>();
-    const empty: ProbeSnapshot = { state: 'not-found', count: 0, info: null, matches: [], message: 'no element matches' };
+    const empty: ProbeSnapshot = { state: 'not-found', count: 0, info: null, matches: [], message: 'no element matches', captcha: false };
     const look = async (): Promise<{ done: boolean; value: { candidate: Candidate | null; snapshot: ProbeSnapshot } }> => {
       let best: { candidate: Candidate | null; snapshot: ProbeSnapshot } = { candidate: candidates[candidates.length - 1] ?? null, snapshot: empty };
       let bestState: ProbeState | null = null;
       for (const candidate of candidates) {
-        let snapshot = await probeOnce(this.driver.query(candidate.target), step.action, this.riskConfig);
+        let snapshot: ProbeSnapshot;
+        const first = step.firstLook;
+        if (first && first.target === candidate.target && Date.now() - first.at < 250 && first.snapshot.state === 'ok') {
+          snapshot = first.snapshot;
+          step.firstLook = null;
+        } else snapshot = await probeOnce(this.driver.query(candidate.target), step.action, this.riskConfig);
         if (snapshot.state !== 'ok' && candidate.reveal.length > 0 && !revealed.has(candidate)) {
           revealed.add(candidate);
           if (await this.reveal(candidate.reveal)) snapshot = await probeOnce(this.driver.query(candidate.target), step.action, this.riskConfig);

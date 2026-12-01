@@ -51,7 +51,7 @@ p{margin:0 0 10px}
 .line-items{width:100%;border-collapse:collapse}
 .line-items th{font-size:12px;color:#6a7385;text-align:left;padding:6px 0;border-bottom:1px solid #e3e6ee}
 .line-items td{padding:9px 0;border-bottom:1px solid #eef0f5}
-.line-items .num{text-align:right;font-variant-numeric:tabular-nums}
+.line-items .num{text-align:right;font-variant-numeric:tabular-nums;padding-left:18px;white-space:nowrap}
 .totals{display:flex;justify-content:flex-end;gap:28px;padding-top:12px;font-weight:700;font-size:15px}
 .badge{display:inline-block;font-size:12px;font-weight:650;padding:2px 9px;border-radius:999px;background:#eceff5;color:#3a4459}
 .badge-open{background:#e3ebff;color:#2046b8}

@@ -1,9 +1,10 @@
 #!/usr/bin/env node
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { formatUsd } from '@selfheal/protocol';
 import { HeuristicProvider } from './dev/heuristic.ts';
 import { startPortal } from './portal/server.ts';
-import { runSuite } from './runner.ts';
+import { runSuite, scoreboardMarkdown } from './runner.ts';
 import { SCENARIOS, scenarioById } from './scenarios.ts';
 
 function flag(args: string[], name: string): string | undefined {
@@ -84,6 +85,19 @@ async function main(): Promise<void> {
         );
       }
       console.log(`\n${board.measured ? 'Scoreboard' : 'NOT MEASURED (test adapter). Files'} written to ${outDir}`);
+      if (board.measured && !args.includes('--no-readme') && !flag(args, 'scenarios')) {
+        // The README shows the table from the last complete measured run, never anything else.
+        const readme = resolve('README.md');
+        if (existsSync(readme)) {
+          const text = readFileSync(readme, 'utf8');
+          const start = '<!-- scoreboard:start -->';
+          const end = '<!-- scoreboard:end -->';
+          if (text.includes(start) && text.includes(end)) {
+            writeFileSync(readme, `${text.slice(0, text.indexOf(start) + start.length)}\n${scoreboardMarkdown(board)}${text.slice(text.indexOf(end))}`);
+            console.log('README.md scoreboard section updated.');
+          }
+        }
+      }
       break;
     }
     case 'demo':

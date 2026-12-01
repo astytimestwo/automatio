@@ -1,0 +1,617 @@
+# selfheal
+
+Self-healing browser automation for Playwright scripts, with a live visual debugger.
+
+Your script runs on ordinary selectors, at ordinary speed, with no model involved. When
+a step fails because the site changed, a model is asked one question: *which element on
+this page does this step mean?* The answer is validated, the step continues, and the
+repaired locator is written to a cache file. The next run uses the cache and makes no
+model call at all.
+
+`selfheal` is a working name. It lives in one file (`packages/protocol/src/brand.ts`);
+`npm run rename -- newname` changes it everywhere.
+
+> **Status of the numbers.** This repository was built on a machine without a model API
+> key. Everything deterministic is tested (80 tests, including browser tests that drive
+> the real debugger UI). Nothing has been run against a real model yet, so there is no
+> measured healing success rate, latency or cost in this README. The
+> [scoreboard section](#scoreboard) fills itself in the first time you run
+> `npm run chaos` with a key.
+
+## Contents
+
+- [Quickstart](#quickstart)
+- [The API](#the-api)
+- [How healing works](#how-healing-works)
+- [Configuration](#configuration)
+- [What is sent to the model](#what-is-sent-to-the-model)
+- [Security notes](#security-notes)
+- [The debugger](#the-debugger)
+- [Human takeover](#human-takeover)
+- [Other models, hooks and AI agents](#other-models-hooks-and-ai-agents)
+- [The chaos suite](#the-chaos-suite)
+- [Scoreboard](#scoreboard)
+- [The demo](#the-demo)
+- [Repository layout and development](#repository-layout-and-development)
+- [Limits of this version](#limits-of-this-version)
+
+## Quickstart
+
+Requirements: Node 22.18 or newer, and Chromium (the live view and takeover use the
+Chrome DevTools Protocol, so this version is Chromium only).
+
+```bash
+git clone <this repository> && cd selfheal
+npm install
+npm run build
+npm test                      # 80 tests; needs a Chromium that Playwright can launch
+```
+
+If Playwright's own Chromium does not run on your system (Alpine Linux, for example),
+install Chromium from your package manager and point the examples and tests at it:
+
+```bash
+export SELFHEAL_CHROMIUM_PATH=/usr/bin/chromium
+```
+
+Run an example against the mock billing portal that ships with the repository:
+
+```bash
+npm run portal                         # terminal 1: http://localhost:4100
+node examples/export-invoice.ts        # terminal 2
+```
+
+To let failing steps heal, set a key for Google Gemini, the reference provider:
+
+```bash
+export GEMINI_API_KEY=...
+node scripts/env-check.ts              # one real call, to confirm the key and model work
+```
+
+## The API
+
+```ts
+import { chromium } from 'playwright';
+import { selfheal } from 'selfheal';
+import { z } from 'zod';
+
+const InvoiceList = z.array(z.object({
+  number: z.string().regex(/^INV-\d{4}$/),
+  customer: z.string().min(2),
+  amount: z.number().positive(),
+  status: z.enum(['Open', 'Paid', 'Overdue', 'Draft']),
+}));
+
+const browser = await chromium.launch();
+const page = await browser.newPage();
+const h = await selfheal(page, { workflow: 'export-invoice' });
+
+await h.goto('http://localhost:4100/login');
+await h.fill('Email field', '#email', 'ops@example.com');
+await h.fill('Password field', '#password', process.env.PORTAL_PASSWORD!, { secret: true });
+await h.click('Sign in button', 'button.login-submit', { expect: { url: /dashboard/ } });
+await h.click('Invoices link in the sidebar', 'nav.sidebar a[href="/invoices"]');
+
+const invoices = await h.extract('Invoice table rows', InvoiceList, {
+  rows: 'table.invoice-table tbody tr',
+  fields: {
+    number: 'td:nth-child(1) a',
+    customer: 'td:nth-child(2)',
+    amount: { selector: 'td:nth-child(5)', parse: 'number' },
+    status: 'td:nth-child(6)',
+  },
+});
+
+await h.click('Export Invoice button', '.invoice-toolbar button:has-text("Export Invoice")', { expect: { download: true } });
+await h.click('Submit payment button', '#pay-now', { risk: 'high' });
+const run = await h.done();   // { status, steps, heals, llmCalls, costUsd, output, summary, traceDir, … }
+```
+
+What matters about it:
+
+1. **Every action has a plain-language intent.** A selector says where an element used to
+   be. The intent says what it is. The healer needs the second; the debugger uses it as
+   the step's label.
+2. **Step keys are stable.** A key is the workflow name plus the slug of the intent, with
+   `#2`, `#3` when the same intent repeats. Source line numbers are not part of it, so
+   editing the script does not orphan the cache.
+3. **Your code is never rewritten.** The authored selector stays in the source. Heals go
+   to a sidecar file, `.selfheal/<workflow>.json`.
+4. **Post-conditions say what success looks like.** `expect` accepts `url`, `visible`,
+   `hidden`, `download`, `value` and `text`. A heal is trusted, and cached, only when the
+   step's post-condition holds, so put one on every step that matters. It is the
+   strongest protection against a heal that clicks the wrong thing.
+5. **The raw `page` stays usable.** Actions taken on it directly are not healed.
+6. **With healing off, or with no key, it is a passthrough.** A step waits as long as
+   plain Playwright would (`timeouts.stepMs`, 30 s by default) and then fails with a
+   clear error. Adopting the library does not make a working script fail.
+7. **`extract` returns validated data.** The rows selector and each field selector go
+   through the same healing path as any other target. Data that does not pass the Zod
+   schema fails the run and reports the Zod error paths.
+
+Steps: `goto`, `click`, `fill`, `select`, `check`, `uncheck`, `press`, `hover`,
+`waitFor`, `extract`, `done`. Step options: `expect`, `risk: 'high' | 'low'`, `secret`,
+`timeoutMs`, `heal: false`, `optional`. A selector may be a string in Playwright's
+dialect or a descriptor such as `{ by: 'label', text: 'Billing email' }`.
+
+## How healing works
+
+**Fast path.** Each step takes one look at the page (one round trip: how many elements
+match, is the match visible, enabled, covered), acts through Playwright, and checks its
+post-condition. No model call, no screenshot, no tree capture. The only thing recorded
+is a small fingerprint of the element (role, accessible name, tag, text, a few stable
+attributes), which later tells the healer what it is looking for.
+
+**Detecting failure.** Left alone, Playwright waits 30 seconds for a missing element.
+The engine waits `timeouts.detectMs` (2.5 s by default) instead, and that budget only
+runs down while the page is quiet: while documents, scripts or data requests are in
+flight, the engine keeps waiting, up to `timeouts.detectMaxMs`. A page that is merely
+slow therefore does not turn into a paid heal. The failure is then classified, because
+the remedy differs:
+
+| Class | Meaning |
+|---|---|
+| `not-found` | nothing matches the selector |
+| `ambiguous` | more than one element matches |
+| `covered` | found, but another element is on top of it |
+| `hidden` | found, but not visible |
+| `disabled` | found, but disabled or not editable |
+| `postcondition` | the action ran, but the expected result did not happen |
+| `invalid-data` | extraction read the page, but the data did not validate |
+
+**The heal.**
+
+1. *Capture.* A pruned accessibility tree (interactive elements, plus the text and
+   landmarks needed to tell them apart), each with a short number, built from CDP
+   `Accessibility.getFullAXTree` and `DOMSnapshot.captureSnapshot`. And a screenshot with
+   the same numbers drawn on the same elements. Both are size-capped.
+2. *Point, don't write.* The model returns the number of the target and of anything in
+   the way, as JSON validated with Zod. It never writes a selector. Its possible answers
+   are: target found, blocked by something (with how to dismiss it: click a numbered
+   element, or press Escape), hidden inside a collapsed menu, **absent**, or unsure.
+   "Absent" is a legitimate answer and fails the step cleanly; a healer that always
+   finds something eventually clicks the wrong thing.
+3. *Locate.* The engine builds the replacement locator itself from the element the model
+   pointed at, trying candidates in order of durability: test ids, role and accessible
+   name, label, placeholder, visible text, then CSS from stable attributes. Class names
+   and ids that look machine-generated are never used. The first candidate that resolves
+   to exactly that element and nothing else is kept. A positional selector is the last
+   resort and is marked `fragile`.
+4. *Validate.* The new locator goes through the same path as an authored one: it must
+   resolve to one visible, enabled element that suits the action; the action must run;
+   the post-condition must hold. A plain link whose destination contradicts the step's
+   expected URL is rejected without being clicked.
+5. *Cache.* Only then is the heal written. If validation fails, the model gets one more
+   attempt with the failure fed back, then the step fails with full diagnostics.
+
+**Blockers.** When a modal, banner or widget is in the way, the engine dismisses it and
+retries the existing selector first, because it is usually still correct. The dismissal
+is saved as a handler; on later runs it fires without a model call, and only while its
+trigger element is present. A dismissal may only click a control inside a dialog or a
+floating layer, and never one that the risk rules would gate.
+
+**The cache.** One human-readable JSON file per workflow, keys sorted, written
+atomically, meant to be committed and reviewed: a heal is in effect a code change made
+by a model. Each entry keeps the authored selector, the healed locator as a
+framework-neutral descriptor (`{ "by": "role", "role": "button", "name": "Download PDF" }`),
+the fingerprint, when and by which model it was healed, what it cost, and a short
+history. Resolution order for a step: cached heal, then authored selector, then a new
+heal. If a cached heal stops working and the authored selector works again, the stale
+heal is dropped.
+
+**Cost.** Cost is the token usage the API returned, including reasoning tokens,
+multiplied by a price table that records where and when each price was read
+(`DEFAULT_PRICES` in `packages/core/src/cost.ts`). A model with no price entry is refused
+rather than priced by guess. Cost is tracked per heal, per step and per run and shown to
+four decimal places. Two limits stop a broken portal from producing a bill:
+`budget.maxRunUsd` (default $0.05) and `budget.maxHealsPerRun` (default 10).
+
+## Configuration
+
+```ts
+await selfheal(page, {
+  workflow: 'export-invoice',          // required: names the cache file
+
+  heal: 'auto',                        // 'off' never calls a model
+  model: 'gemini-2.5-flash-lite',      // default: cheapest listed model with image input and JSON output
+  apiKey: process.env.GEMINI_API_KEY,  // default
+  vision: 'auto',                      // 'never' sends the element list only, no screenshot
+  redact: ['.customer-notes'],         // elements dropped from the list and blacked out of screenshots
+  minConfidence: 0.5,
+
+  timeouts: { detectMs: 2500, detectMaxMs: 10000, actionMs: 5000, expectMs: 5000, stepMs: 30000, modelMs: 20000 },
+  budget: { maxRunUsd: 0.05, maxHealsPerRun: 10, maxAttemptsPerStep: 2 },
+  context: { maxTreeChars: 9000, maxRefs: 220, maxImagePx: 1024, maxImageViewports: 2, jpegQuality: 60 },
+  cache: { dir: '.selfheal', mode: 'readwrite' },          // 'readonly' uses heals but never writes; 'off'
+  trace: { enabled: true, frameIntervalMs: 200, keep: 30 },  // traces go to <cache dir>/traces
+  risk: { heuristics: true, unattended: 'fail' },            // see Human takeover
+  reporter: 'line',                                          // one line per step on stderr; 'none'
+  prices: {},                                                // add or override model prices
+  hooks: {},                                                 // approveHeal, onGate
+});
+```
+
+`detectMs` is a trade-off. Too short, and slow pages pay for heals. Too long, and
+recovery drags. Detection time and recovery time are reported separately everywhere.
+
+Environment variables:
+
+| Variable | Effect |
+|---|---|
+| `GEMINI_API_KEY` | key for the built-in Gemini provider |
+| `SELFHEAL_HEAL=off` | turn healing off without touching the script |
+| `SELFHEAL_MODEL` | model id |
+| `SELFHEAL_PROVIDER` | `gemini` (default), `openai`, `command` |
+| `SELFHEAL_BASE_URL`, `SELFHEAL_API_KEY` | endpoint and key for `openai` (fall back to `OPENAI_BASE_URL`, `OPENAI_API_KEY`) |
+| `SELFHEAL_PROVIDER_COMMAND`, `SELFHEAL_PROVIDER_INPUT` | command and input format (`prompt` or `json`) for `command` |
+| `SELFHEAL_CACHE_DIR`, `SELFHEAL_TRACE_DIR` | where the cache and traces go |
+| `SELFHEAL_CHROMIUM_PATH`, `SELFHEAL_CHROMIUM_ARGS` | used only by the examples, tests and chaos runner in this repository |
+
+**In CI.** Commit `.selfheal/*.json`. Use `cache: { mode: 'readonly' }` if the job must
+not write. With no debugger attached, a gated step fails with a clear message; nothing
+ever waits for a human who is not there.
+
+## What is sent to the model
+
+Only when a step has failed and a heal starts, and only this:
+
+- the step's intent, its action type, the selector that failed and the failure class;
+- the fingerprint from an earlier successful run, if there is one;
+- the page URL and title;
+- the pruned element list: roles, accessible names, short text, placeholders, link
+  destinations. **Never the value of a form field.**
+- one JPEG screenshot of the page region around the viewport, with numbered boxes
+  (not sent with `vision: 'never'`).
+
+Never sent: cookies, storage, network data, request or response bodies, your script.
+
+Secrets:
+
+- Mark a step `secret: true` and its value is registered before it is typed. It is
+  scrubbed from every event, trace file, log line, error message and heal context.
+  Password fields are treated as secret whether or not you say so.
+- In the page itself, a password field already shows bullets. For a secret typed into
+  an ordinary text field (a card number, an API key) the engine adds a style rule
+  through DevTools that makes that field render bullets as well. No element or attribute
+  of the page changes. The secret therefore never appears in the live view, in trace
+  frames or in a heal screenshot. If the rule cannot be applied, frames are withheld
+  while the value is visible, and the engine says so.
+- Heal screenshots additionally black out password fields, fields holding a registered
+  secret, and everything matching `redact`.
+
+The exact context sent and the response received are saved with each heal in the trace
+directory (`heals/<id>/context.json`, `tree.txt`, `screenshot.jpg`, `response.json`), so
+you can audit what left the machine. The Gemini request is made with `store: false`.
+
+Page content is untrusted input. A page can contain text that reads like instructions.
+The prompt puts page content in a delimited data section and tells the model it is data,
+but the real protection is structural: the answer can only name numbers from the list
+that was sent and choose from a fixed set of outcomes. It cannot navigate, type text,
+write a selector or decide whether a step is risky, and whatever it points at still has
+to pass validation and the step's post-condition.
+
+## Security notes
+
+- **The debugger is a remote control for a browser that may be logged in to something.**
+  It binds to `127.0.0.1` only. Every WebSocket connection and every API call needs a
+  random per-session token, compared in constant time. `Host` and `Origin` headers are
+  checked, so a web page cannot reach it through DNS rebinding or a cross-site request.
+  Do not forward its port to another machine.
+- **Traces contain screenshots of the pages you automate.** They are local files under
+  `.selfheal/traces/`, which gets its own `.gitignore`. Treat them like the data they
+  show.
+- **The cache file is reviewed code.** A heal changes what your script clicks. Read the
+  diff before merging it, especially entries marked `fragile`.
+- **Risk gates are deterministic.** The model never decides whether a step is risky, and
+  a healed step that is high-risk still goes through the gate.
+- **CAPTCHAs are never solved or bypassed**, in any mode. They always go to a human.
+- **No telemetry.** Nothing leaves the machine except the heal request described above.
+
+## The debugger
+
+```bash
+npx selfheal debug ./script.ts          # prints a URL; open it and press Run
+npx selfheal trace .selfheal/traces/<run id>   # open a saved run and scrub through it
+```
+
+Inside this repository use `npm run debug -- examples/export-invoice.ts` and
+`npm run trace -- <dir>`.
+
+The engine lives in your script's process and is the only thing that touches the page.
+The debugger is a separate local process that serves the UI and relays messages. The
+engine is an event source: the live UI, the trace on disk, the terminal reporter and the
+eval runner all consume the same typed, versioned stream (`packages/protocol`).
+
+- **Top bar:** workflow, Run, Pause, Take over, Hand Back, status, elapsed time, heals, cost.
+- **Steps:** status, intent and duration. A healing step turns amber and reads
+  "Selector failed → Self-healing". Afterwards it carries a `healed` tag. Gated steps
+  show a lock.
+- **Live view:** screencast frames on a canvas, with the engine's target rectangles in a
+  layer above it. Nothing is injected into the automated page. The box turns red where
+  the element was expected, amber while the model call is in flight, then moves onto the
+  new element and turns green. Blockers are outlined in their own style and shown being
+  dismissed.
+- **Inspector:** *Timeline* (the event log); *Heal* (failure class, authored selector
+  against new locator as a diff, the annotated screenshot that was sent, the element
+  list, the model's reason, tokens, cost, latency, each validation check); *Output*
+  (validated JSON as a table with a raw toggle, or Zod errors by path); *Cache* (entries,
+  each deletable, with what this run patched marked).
+- **End of run:** one line of measured values, in this form:
+  `Healed in 1.8s · Cost: $0.0030 · Cached for next run`.
+
+Shortcuts: `R` run, `P` pause or resume, `T` take over, `H` hand back, `J`/`K` or arrows
+for steps, `1`–`4` for inspector tabs, `C` for the chaos view.
+
+Every run writes a trace directory: the event log, sampled frames, and for each heal the
+exact context, response, token counts, cost and latency. A saved trace replays in the
+same UI, from the same events, so a 2 AM failure can be read the next morning.
+
+## Human takeover
+
+A step waits for a human when:
+
+- the author marked it `risk: 'high'`, or
+- a deterministic rule fires: the target is a submit control in a form with
+  payment-like fields; its accessible name matches a pattern (pay, purchase, place
+  order, confirm, delete, transfer, and a few more); or a CAPTCHA widget is on the page.
+
+`risk: 'low'` switches the rules off for one step. The patterns are configurable under
+`risk`.
+
+At a gate the engine stops acting. The debugger shows exactly what it will do next
+("Next: click "Submit payment"") and offers **Hand Back**, **Skip step** and **Abort**.
+While you have control, the live view takes pointer, wheel, keyboard and paste input and
+forwards it through CDP; the engine performs no page actions, so only one side writes at
+a time. **Take over** works at any moment and stops the engine at the next step
+boundary.
+
+On Hand Back the engine re-reads the page. If the gated step's post-condition already
+holds because you did it yourself, the step is marked as done by a human and the run
+continues. Otherwise the engine performs the step.
+
+With no debugger attached, `risk.unattended` decides: `fail` (default) fails the step
+with a clear message, `proceed` performs it, `skip` skips it. A CAPTCHA always fails
+unattended.
+
+## Other models, hooks and AI agents
+
+**Another model.** The healer sits behind a small interface (`HealProvider`: heal
+context in, validated answer with token usage and latency out). Three providers ship:
+
+```ts
+import { CommandProvider, OpenAiCompatibleProvider, selfheal } from 'selfheal';
+
+// Any endpoint that speaks the OpenAI chat-completions format: hosted APIs, gateways,
+// local servers such as Ollama, LM Studio or vLLM.
+const provider = new OpenAiCompatibleProvider({ baseUrl: 'http://localhost:11434/v1', model: 'my-vision-model' });
+await selfheal(page, {
+  workflow: 'export-invoice',
+  provider,
+  prices: { 'my-vision-model': { inputPerMTok: 0, outputPerMTok: 0, source: 'local model', asOf: '2026-12-01' } },
+});
+
+// Any command: the heal request goes to its standard input, the JSON answer comes back
+// on standard output. This is the hook for an agent CLI or a company gateway script.
+new CommandProvider({ command: ['my-agent', '--print'] });
+```
+
+The same choice can be made without touching the script, through `SELFHEAL_PROVIDER`
+and the variables in the table above. A provider that reports no token usage (a command
+that prints only the answer) shows cost as $0 and says so; the heal-count limit still
+applies. Only the Gemini provider is the reference; the other two are tested against a
+mock endpoint and a stand-in command, not against real models.
+
+**Hooks.**
+
+```ts
+await selfheal(page, {
+  workflow: 'export-invoice',
+  hooks: {
+    // After a heal passed validation, before it is written to the cache.
+    approveHeal: (heal) => !heal.fragile,
+    // When a step is gated for risk. Never called for a CAPTCHA.
+    onGate: (gate) => (gate.reason === 'name-pattern' && process.env.CI ? 'fail' : undefined),
+  },
+  onEvent: (event) => { /* the same event stream the debugger gets */ },
+});
+```
+
+**AI coding agents (MCP).** `selfheal mcp` serves the Model Context Protocol on standard
+input and output, so an agent can work with a script the way you work with the debugger:
+
+```bash
+claude mcp add selfheal -- npx selfheal mcp        # Claude Code
+```
+
+```json
+{ "mcpServers": { "selfheal": { "command": "npx", "args": ["selfheal", "mcp"] } } }
+```
+
+| Tool | What it does |
+|---|---|
+| `run_script` | runs a script unattended and returns every step, failure, heal and the cost |
+| `list_runs`, `get_run` | saved runs; one run explained step by step |
+| `get_heal` | what one heal sent and received, with the annotated screenshot as an image |
+| `list_heals` | the selector cache; each heal also as a descriptor and a Playwright expression, ready to paste into the script |
+| `delete_heal` | removes one heal from the cache |
+| `chaos_scoreboard` | the latest measured scoreboard |
+
+A typical agent task: "the nightly export failed; find out why, and move any heals into
+the script". The server is read-mostly: only `run_script` and `delete_heal` change
+anything.
+
+## The chaos suite
+
+The suite is how the tool earns trust. It is in `packages/chaos`.
+
+**The portal.** A fictional SaaS billing portal ("Tallyfield") served locally: login,
+dashboard, invoice list, invoice detail with an Export Invoice action, a settings form,
+a payment form with a mock CAPTCHA. It keeps server-side state, so it knows what
+actually happened.
+
+**Mutations** are seeded, composable transforms applied when a page is served. The same
+list and seed always give the same page.
+
+**Scenarios.** `npm run chaos:list`:
+
+| # | Scenario | Expected |
+|---|---|---|
+| 1 | Baseline, no mutation (control: zero LLM calls, $0) | pass |
+| 2 | All CSS classes renamed to hashed names | pass |
+| 3 | IDs renamed and test-id attributes stripped | pass |
+| 4 | Export button moved to a different region | pass |
+| 5 | Export button relabelled ("Download PDF") | pass |
+| 6 | Button swapped for a link or a `div` with a button role | pass |
+| 7 | Export action inside an overflow menu (stretch) | pass or clean failure |
+| 8 | Cookie consent banner covering part of the page | pass |
+| 9 | Promo modal on load | pass |
+| 10 | Modal that appears after a delay, mid-run | pass |
+| 11 | Sticky chat widget overlapping the target | pass |
+| 12 | Invoice table re-rendered as cards | pass |
+| 13 | Table columns reordered | pass |
+| 14 | Form field names and ids changed, labels kept | pass |
+| 15 | Labels replaced by placeholders | pass |
+| 16 | Decoy "Export all" beside the relabelled real button | pass |
+| 17 | Hidden or disabled duplicate of the target | pass |
+| 18 | Slow load with skeleton placeholders (must not trigger a paid heal) | pass |
+| 19 | Classes renamed, button moved, promo modal (the demo) | pass |
+| 20 | Target removed entirely (negative control) | clean failure |
+
+**Scoring is from ground truth, never from the engine's own report.** A run passes when
+the portal server's record of what happened and the extracted data both match the
+scenario's expected result. Any action the workflow never asks for (clicking "Export
+all", voiding an invoice, following a promo's call to action, opening a page that is not
+on the path) makes the run a **false heal**, whatever the script reported. So does a
+reported success that the portal did not see, and so do silently swapped fields.
+
+Each scenario runs cold (empty cache), then warm (reusing the cache the cold run
+produced), each with its own cache directory. Seeds are split into the one used while
+building the engine (`1`) and two that were not (`7919`, `104729`); results are reported
+separately.
+
+**Fairness.** `core` does not import from `chaos` and contains no portal-specific
+strings. The workflows' selectors are written the way people write them against a site
+they do not control, not chosen to be easy to heal.
+
+```bash
+npm run chaos                               # all scenarios, all seeds; needs GEMINI_API_KEY
+npm run chaos -- --scenarios 5,19 --seeds 1 # a subset (does not update the README)
+npm run chaos -- --provider heuristic       # no model: a word-matching test adapter
+```
+
+The last form exists to exercise the pipeline offline. Its output is written to a
+separate file, marked **not measured**, and never published anywhere.
+
+Results go to `results/scoreboard.json` and `results/scoreboard.md`, and update live in
+the debugger's Chaos view while the suite runs.
+
+## Scoreboard
+
+<!-- scoreboard:start -->
+**No measured scoreboard yet.** The machine this was built on had no `GEMINI_API_KEY`,
+so the suite has not been run against a model. Run `npm run chaos` with a key and this
+section is replaced by the table from that run: healing success rate, false-heal rate,
+recovery latency p50 and p95 with detection time shown separately, LLM calls, tokens and
+exact dollar cost per cold run, and LLM calls and cost per warm run.
+
+What has been measured without a model, on the build machine (a Samsung Galaxy S10,
+ARM64, Alpine Linux; one browser round trip costs about 16 ms there, so expect a desktop
+to be several times faster):
+
+| Measurement | Value | How |
+|---|---|---|
+| Fast-path overhead, navigation-heavy workflow | about 70–80 ms per step (2.3 s plain Playwright, 3.15 s wrapped, 12 steps) | `npm run overhead` |
+| Fast-path overhead, step on the same page | about 25–30 ms per step (one extra look at the page) | `npm run overhead` |
+| Engine share of a recovery, excluding the model call | about 1.2 s for "dismiss a modal and relocate a moved button": capture 0.4 s, dismissal 0.4 s, locate 0.1 s, validate 0.25 s | stage timings in the Heal tab |
+| Detection | 2.5 s by default (`timeouts.detectMs`) | configuration |
+| Input to updated frame during takeover | about 250–330 ms | browser test, includes up to 40 ms of test polling |
+| LLM calls on an unchanged page | 0 | asserted in `packages/chaos/test/engine.e2e.test.ts` |
+<!-- scoreboard:end -->
+
+## The demo
+
+```bash
+npm run build
+npm run demo            # starts the portal, the debugger and the example script
+npm run demo:reset      # restores the portal and clears the cache, to repeat a take
+```
+
+`demo` prints two URLs. The first is the demo page: the invoice page's HTML and CSS in
+an editor beside a live preview, with a **Break it** button that applies the scenario 19
+mutations (classes renamed, export button moved, promo modal) and a **Reset** button.
+You can also break the page by hand in the editor. The second is the debugger.
+
+The sequence: break the portal, press Run, the Export step turns amber
+("Selector failed → Self-healing"), the modal is dismissed, the box moves onto the
+relocated button and turns green, the cache entry appears as "patched this run", the
+run finishes, the Output tab holds the validated invoice table, and the summary line
+appears.
+
+Every number on screen is measured from the run you are watching. With the default
+settings, expect about 2.5 s of detection before the amber state, then the recovery
+itself: the model call plus the engine's share (about 1.2 s on the phone this was built
+on; less on a desktop). If you want the amber state sooner on camera, lower
+`timeouts.detectMs` in `examples/export-invoice.ts`; do not edit what is displayed.
+
+## Repository layout and development
+
+```
+packages/protocol   Zod schemas: events, controls, cache file, frames, wire messages; the brand name
+packages/core       engine: step API, failure detection, healer, validation, cache, cost,
+                    driver interface, Playwright adapter, providers          (npm name: selfheal)
+packages/debugger   local server, web UI, CLI (debug, trace, mcp)
+packages/chaos      mock portal, mutation engine, scenarios, eval runner, demo
+examples/           export-invoice.ts, billing-ops.ts, pay-invoice.ts
+scripts/            env-check, fast-path overhead, UI screenshot checks, rename
+```
+
+`core` talks to the browser through a small driver interface (`packages/core/src/driver.ts`):
+resolve a locator descriptor, act, run a function on the matches, open a CDP session.
+Only the Playwright adapter exists, and no Playwright type crosses that boundary.
+Screencast, input dispatch and the accessibility tree are CDP calls, so they are already
+framework-neutral; a Puppeteer adapter needs only that one file.
+
+```bash
+npm run build       # tsc (strict) for all packages, type-check and bundle the UI
+npm test            # build, then node --test: unit tests and browser tests
+npm run test:only   # tests without rebuilding
+npm run env-check   # Chromium under Playwright, screenshot, screencast, AX tree, one model call
+npm run overhead    # fast-path overhead against plain Playwright
+```
+
+Tests cover locator generation, validation of model answers, cache resolution order,
+cost arithmetic, risk rules, coordinate mapping, redaction, ground-truth scoring, and,
+in a real browser, the engine against the portal and the debugger UI driven end to end.
+The heal path is tested with test adapters only; they are in `selfheal/testing` and
+their provider names start with `test:`.
+
+Dependencies are kept lean and none needs a native build: `zod`, `@google/genai`
+(loaded only when a heal starts), `ws`; `preact` and `esbuild` at build time.
+
+Building on Alpine Linux: Playwright's downloaded browsers are glibc builds and do not
+run on musl. Install Chromium and a font package with `apk`, set
+`PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1` for `npm install`, and set `SELFHEAL_CHROMIUM_PATH`.
+If you run as root in a container, pass `SELFHEAL_CHROMIUM_ARGS=--no-sandbox`; that
+setting belongs to the test harness and is never a library default.
+
+## Limits of this version
+
+- Chromium only. Playwright only (the driver interface is ready for Puppeteer).
+- The element list covers the main document. Content inside iframes and shadow roots is
+  not listed yet, so a target there can be probed but not healed.
+- No real-model measurements yet: see [Scoreboard](#scoreboard). The Gemini adapter is
+  written against the type definitions of `@google/genai` 3.6.1 (the Interactions API,
+  structured output by JSON Schema, minimum thinking level for models that have one)
+  and the model list and prices read from Google's documentation on 2026-12-01, but no
+  real call has been made with it.
+- A scenario that fails cleanly has nothing to cache, so its warm run asks the model
+  again each time.
+- A heal is validated by performing the step. A wrong first attempt can therefore click
+  a wrong element before the post-condition rejects it; the chaos suite counts exactly
+  that as a false heal. Post-conditions, the link-destination check and the risk gates
+  reduce it; they do not make it impossible.
+- Steps for file upload and drag and drop are not wrapped. Use the raw `page` for them.
+
+## Licence
+
+TODO: not chosen yet.

@@ -51,9 +51,7 @@ function matches(actual: string, expected: string | RegExp): boolean {
 
 async function anyVisible(query: ElementQuery): Promise<boolean> {
   try {
-    if ((await query.count()) === 0) return false;
-    const briefs = await query.evaluateAll(onElements('briefAll'), { limit: 5 });
-    return briefs.some((brief) => brief.rect.width > 0 && brief.rect.height > 0);
+    return (await query.evaluateAll(onElements('visibility'), { max: 0 })).visible > 0;
   } catch {
     return false;
   }
@@ -109,11 +107,10 @@ export async function checkExpectation(
       let ok = false;
       let detail = `${describeLocator(expectation.text.in)} was not found`;
       try {
-        const query = driver.query(expectation.text.in);
-        if ((await query.count()) > 0) {
-          const texts = await query.evaluateAll(onElements('texts'), { limit: 5, max: 4000 });
-          ok = texts.some((text) => matches(text, expectation.text!.contains));
-          detail = ok ? 'the text is present' : `text is "${(texts[0] ?? '').slice(0, 60)}"`;
+        const seen = await driver.query(expectation.text.in).evaluateAll(onElements('visibility'), { max: 4000 });
+        if (seen.count > 0) {
+          ok = seen.texts.some((text) => matches(text, expectation.text!.contains));
+          detail = ok ? 'the text is present' : `text is "${(seen.texts[0] ?? '').slice(0, 60)}"`;
         }
       } catch {
         // Keep the default detail.

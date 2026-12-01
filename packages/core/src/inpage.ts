@@ -548,6 +548,26 @@ export function pageLib() {
       };
     },
 
+    /**
+     * The whole fast-path look in one call: how many elements match, what the single
+     * match looks like, and whether a CAPTCHA is on the page. One round trip per step.
+     */
+    probeAll(elements: Element[], arg: { action: string; scroll: boolean; risk: RiskConfigInPage }): { count: number; info: ProbeInfo | null; matches: ElementBrief[]; captcha: boolean } {
+      const lib = this as unknown as { probe(el: Element, a: typeof arg): ProbeInfo };
+      return {
+        count: elements.length,
+        info: elements.length === 1 ? lib.probe(elements[0]!, arg) : null,
+        matches: elements.length > 1 ? elements.slice(0, 5).map(brief) : [],
+        captcha: captchaSignal(arg.risk).present,
+      };
+    },
+
+    /** Paths of all matches, plus how many of them are visible. For post-conditions. */
+    visibility(elements: Element[], arg: { max: number }): { count: number; visible: number; texts: string[] } {
+      const shown = elements.filter(isVisible);
+      return { count: elements.length, visible: shown.length, texts: shown.slice(0, 5).map((el) => visibleText(el).slice(0, arg.max)) };
+    },
+
     /** Visible text of each match, for text post-conditions. */
     texts(elements: Element[], arg: { limit: number; max: number }): string[] {
       return elements.slice(0, arg.limit).map((el) => visibleText(el).slice(0, arg.max));
@@ -803,9 +823,21 @@ function build(name: string, params: string): Function {
   if (!fn) {
     // The generated function carries the whole library in its own source text.
     fn = new Function(...params.split(','), `return (${LIB_SOURCE})().${name}(${params});`);
+    // An adapter that can keep a handle to the library in the page may call the entry by name instead.
+    Object.defineProperty(fn, LIBRARY_ENTRY, { value: name });
     cache.set(key, fn);
   }
   return fn;
+}
+
+/** Marks a function produced here with the name of the library entry it runs. */
+export const LIBRARY_ENTRY: unique symbol = Symbol('library entry');
+/** Source of an expression that evaluates to the library object. */
+export const LIBRARY_EXPRESSION = `(${LIB_SOURCE})()`;
+
+export function libraryEntryOf(fn: unknown): string | null {
+  const name = (fn as Record<symbol, unknown> | null)?.[LIBRARY_ENTRY];
+  return typeof name === 'string' ? name : null;
 }
 
 /** A standalone function that runs one element-level entry of the page library. */

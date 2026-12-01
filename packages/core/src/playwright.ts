@@ -1,5 +1,6 @@
 import type { AuthoredTarget, LocatorDescriptor } from '@selfheal/protocol';
 import { ActionError, type ActionSpec, type CdpSession, type DownloadInfo, type DownloadWatch, type Driver, type ElementQuery } from './driver.ts';
+import { LIBRARY_EXPRESSION, libraryEntryOf } from './inpage.ts';
 
 /**
  * Playwright adapter.
@@ -36,6 +37,7 @@ export interface PlaywrightPageLike {
   getByPlaceholder(text: string, options?: { exact?: boolean }): PlaywrightLocatorLike;
   getByText(text: string, options?: { exact?: boolean }): PlaywrightLocatorLike;
   evaluate(fn: any, arg?: any): Promise<any>;
+  evaluateHandle(fn: any, arg?: any): Promise<any>;
   keyboard: { press(key: string): Promise<void> };
   context(): { newCDPSession(page: any): Promise<any> };
   on(event: string, listener: (...args: any[]) => void): unknown;
@@ -89,15 +91,59 @@ function xpathLiteral(text: string): string {
     .join(`, '"', `)})`;
 }
 
+/**
+ * A handle to the in-page library, kept per document. With it a probe sends a few
+ * bytes instead of the library's whole source. The handle lives in DevTools' object
+ * table, not in any page global, so the page cannot see it. It dies with the
+ * document; the next call simply makes a new one.
+ */
+class LibraryHandle {
+  /** The handle, once it exists. */
+  ready: unknown = null;
+  private pending = false;
+  private generation = 0;
+  private readonly page: PlaywrightPageLike;
+
+  constructor(page: PlaywrightPageLike) {
+    this.page = page;
+  }
+
+  /**
+   * Starts making the handle in the background. The first call in a new document
+   * does not wait for it, so a page that gets a single probe pays nothing extra.
+   */
+  warm(): void {
+    if (this.ready !== null || this.pending) return;
+    this.pending = true;
+    const generation = this.generation;
+    this.page.evaluateHandle(LIBRARY_EXPRESSION).then(
+      (handle) => {
+        this.pending = false;
+        if (generation === this.generation) this.ready = handle;
+      },
+      () => {
+        this.pending = false;
+      },
+    );
+  }
+
+  drop(): void {
+    this.ready = null;
+    this.generation += 1;
+  }
+}
+
 class PlaywrightQuery implements ElementQuery {
   readonly target: AuthoredTarget;
   private readonly page: PlaywrightPageLike;
+  private readonly library: LibraryHandle;
   private readonly build: () => PlaywrightLocatorLike;
   /** Set for `column` descriptors: the row query and the header to look up. */
   private readonly column: { rows: PlaywrightQuery; header: string; index: number | null } | null;
 
-  constructor(page: PlaywrightPageLike, target: AuthoredTarget, build: () => PlaywrightLocatorLike, column: { rows: PlaywrightQuery; header: string; index: number | null } | null = null) {
+  constructor(page: PlaywrightPageLike, library: LibraryHandle, target: AuthoredTarget, build: () => PlaywrightLocatorLike, column: { rows: PlaywrightQuery; header: string; index: number | null } | null = null) {
     this.page = page;
+    this.library = library;
     this.target = target;
     this.build = build;
     this.column = column;
@@ -136,15 +182,15 @@ class PlaywrightQuery implements ElementQuery {
   }
 
   nth(index: number): ElementQuery {
-    if (this.column) return new PlaywrightQuery(this.page, this.target, this.build, { ...this.column, index });
-    return new PlaywrightQuery(this.page, this.target, () => this.build().nth(index));
+    if (this.column) return new PlaywrightQuery(this.page, this.library, this.target, this.build, { ...this.column, index });
+    return new PlaywrightQuery(this.page, this.library, this.target, () => this.build().nth(index));
   }
 
   within(target: AuthoredTarget): ElementQuery {
     if (typeof target !== 'string' && target.by === 'column') {
-      return new PlaywrightQuery(this.page, target, this.build, { rows: this, header: target.header, index: null });
+      return new PlaywrightQuery(this.page, this.library, target, this.build, { rows: this, header: target.header, index: null });
     }
-    return new PlaywrightQuery(this.page, target, () => resolve(this.build(), target));
+    return new PlaywrightQuery(this.page, this.library, target, () => resolve(this.build(), target));
   }
 
   async evaluate<A, R>(fn: (element: Element, arg: A) => R, arg: A): Promise<R> {
@@ -156,7 +202,25 @@ class PlaywrightQuery implements ElementQuery {
 
   async evaluateAll<A, R>(fn: (elements: Element[], arg: A) => R, arg: A): Promise<R> {
     const locator = await this.locator();
-    if (!locator) return fn([], arg);
+    const entry = libraryEntryOf(fn);
+    if (!locator) {
+      // Nothing can match (a column that does not exist): the answer for "no elements", computed in the page.
+      if (entry) return this.page.evaluate(([expression, name, value]: [string, string, A]) => (0, eval)(expression)[name]([], value), [LIBRARY_EXPRESSION, entry, arg]);
+      return fn([], arg);
+    }
+    if (entry) {
+      const library = this.library.ready;
+      if (library !== null) {
+        // Fast path: call the library entry through the per-document handle.
+        try {
+          return await locator.evaluateAll(([...elements], [lib, name, value]: [Record<string, (els: Element[], a: A) => R>, string, A]) => lib[name]!(elements, value), [library, entry, arg]);
+        } catch {
+          // The document changed under the handle (or the call failed for another reason):
+          // forget the handle and run the self-contained function, which reports real errors.
+          this.library.drop();
+        }
+      } else this.library.warm();
+    }
     return locator.evaluateAll(fn, arg);
   }
 
@@ -206,10 +270,16 @@ export function wasDispatched(error: unknown): boolean {
 class PlaywrightDriver implements Driver {
   readonly name = 'playwright';
   private readonly page: PlaywrightPageLike;
+  private readonly library: LibraryHandle;
   private session: Promise<CdpSession> | null = null;
 
   constructor(page: PlaywrightPageLike) {
     this.page = page;
+    this.library = new LibraryHandle(page);
+    // A new document means a new JavaScript world: the old handle is gone.
+    page.on('framenavigated', (frame: unknown) => {
+      if (frame === page.mainFrame()) this.library.drop();
+    });
   }
 
   url(): string {
@@ -224,7 +294,7 @@ class PlaywrightDriver implements Driver {
     if (typeof target !== 'string' && (target.by === 'column' || target.by === 'labelled')) {
       throw new Error(`a "${target.by}" locator is only valid inside a scope`);
     }
-    return new PlaywrightQuery(this.page, target, () => resolve(this.page, target));
+    return new PlaywrightQuery(this.page, this.library, target, () => resolve(this.page, target));
   }
 
   evaluate<A, R>(fn: (arg: A) => R | Promise<R>, arg: A): Promise<R> {
@@ -290,7 +360,7 @@ class PlaywrightDriver implements Driver {
 /** True when `value` looks like a Playwright page. */
 export function isPlaywrightPage(value: unknown): value is PlaywrightPageLike {
   const page = value as Partial<PlaywrightPageLike> | null;
-  return !!page && typeof page.locator === 'function' && typeof page.getByRole === 'function' && typeof page.context === 'function' && typeof page.mainFrame === 'function';
+  return !!page && typeof page.locator === 'function' && typeof page.getByRole === 'function' && typeof page.context === 'function' && typeof page.mainFrame === 'function' && typeof page.evaluateHandle === 'function';
 }
 
 export function playwrightDriver(page: PlaywrightPageLike): Driver {

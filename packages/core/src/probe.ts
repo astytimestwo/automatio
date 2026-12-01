@@ -1,6 +1,6 @@
 import type { ActionKind, FailureClass } from '@selfheal/protocol';
 import type { CdpSession, Driver, ElementQuery } from './driver.ts';
-import { type ElementBrief, type ProbeInfo, type RiskConfigInPage, onElement, onElements } from './inpage.ts';
+import { type ElementBrief, type ProbeInfo, type RiskConfigInPage, onElements } from './inpage.ts';
 
 export type ProbeState = 'ok' | Extract<FailureClass, 'not-found' | 'ambiguous' | 'covered' | 'hidden' | 'disabled'>;
 
@@ -12,6 +12,8 @@ export interface ProbeSnapshot {
   /** Present when several matched: a short description of the first few. */
   matches: ElementBrief[];
   message: string;
+  /** A CAPTCHA widget is on the page. */
+  captcha: boolean;
 }
 
 /**
@@ -39,31 +41,16 @@ export function classify(action: ActionKind, count: number, info: ProbeInfo | nu
   return { state: 'ok', message: '' };
 }
 
-/** One look at the page, without waiting. */
+/** One look at the page, without waiting, in a single round trip. */
 export async function probeOnce(query: ElementQuery, action: ActionKind, risk: RiskConfigInPage, scroll = true): Promise<ProbeSnapshot> {
-  let count: number;
   try {
-    count = await query.count();
+    const seen = await query.evaluateAll(onElements('probeAll'), { action, scroll, risk });
+    return { ...classify(action, seen.count, seen.info), count: seen.count, info: seen.info, matches: seen.matches, captcha: seen.captcha };
   } catch (error) {
     // An invalid selector is the author's bug, not a page change: surface it as is.
     if (/selector|parse|syntax|unexpected token|unknown engine/i.test(String(error))) throw error;
-    count = 0;
-  }
-  if (count === 0) return { ...classify(action, 0, null), count, info: null, matches: [] };
-  if (count > 1) {
-    let matches: ElementBrief[] = [];
-    try {
-      matches = await query.evaluateAll(onElements('briefAll'), { limit: 5 });
-    } catch {
-      // The elements may have gone away between the two calls.
-    }
-    return { ...classify(action, count, null), count, info: null, matches };
-  }
-  try {
-    const info = await query.evaluate(onElement('probe'), { action, scroll, risk });
-    return { ...classify(action, 1, info), count, info, matches: [] };
-  } catch {
-    return { ...classify(action, 1, null), count: 0, info: null, matches: [] };
+    // Anything else (a navigation in mid-call) reads as "nothing there right now".
+    return { ...classify(action, 0, null), count: 0, info: null, matches: [], captcha: false };
   }
 }
 
@@ -183,7 +170,7 @@ export async function pollUntil<T>(look: () => Promise<{ done: boolean; value: T
   const started = Date.now();
   let quiet = 0;
   let last = started;
-  let delay = 30;
+  let delay = 12;
   for (;;) {
     const result = await look();
     const now = Date.now();
@@ -194,9 +181,12 @@ export async function pollUntil<T>(look: () => Promise<{ done: boolean; value: T
     await sleep(delay);
     // Count the sleep as quiet time only if the page stayed quiet through it.
     const after = Date.now();
-    if (!busy || !busy.isBusy(after)) quiet += after - last;
+    const loading = busy !== null && busy.isBusy(after);
+    if (!loading) quiet += after - last;
     last = after;
-    delay = Math.min(200, Math.round(delay * 1.6));
+    // While the page is loading, what is being waited for is about to appear: keep
+    // looking closely. On a quiet page it probably is not coming: back off.
+    delay = loading ? 12 : Math.min(200, Math.round(delay * 1.6));
   }
 }
 

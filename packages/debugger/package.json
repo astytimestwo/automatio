@@ -6,12 +6,18 @@
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
   "exports": {
-    ".": { "types": "./dist/index.d.ts", "default": "./dist/index.js" }
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
   },
   "bin": {
-    "selfheal": "./dist/cli.js"
+    "selfheal": "./bin/selfheal.mjs"
   },
-  "files": ["dist"],
+  "files": [
+    "dist",
+    "bin"
+  ],
   "scripts": {
     "build:ui": "node ui/build.mjs"
   },

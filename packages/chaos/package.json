@@ -6,12 +6,18 @@
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
   "exports": {
-    ".": { "types": "./dist/index.d.ts", "default": "./dist/index.js" }
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
   },
   "bin": {
-    "selfheal-chaos": "./dist/cli.js"
+    "selfheal-chaos": "./bin/selfheal-chaos.mjs"
   },
-  "files": ["dist"],
+  "files": [
+    "dist",
+    "bin"
+  ],
   "dependencies": {
     "@selfheal/debugger": "0.1.0",
     "@selfheal/protocol": "0.1.0",
