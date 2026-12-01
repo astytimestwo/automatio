@@ -1,7 +1,8 @@
 #!/usr/bin/env node
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { join, resolve } from 'node:path';
 import { formatUsd } from '@selfheal/protocol';
+import { AgentProvider } from 'selfheal';
 import { HeuristicProvider } from './dev/heuristic.ts';
 import { startPortal } from './portal/server.ts';
 import { runSuite, scoreboardMarkdown } from './runner.ts';
@@ -27,6 +28,8 @@ const HELP = `Chaos eval suite
   portal [--port 4100] [--scenario N] [--seed S] [--demo]   serve the mock billing portal
   run    [--scenarios 1,2,…] [--seeds 1,31337,…] [--out DIR] [--concurrency N] [--model ID]
          run the scenarios cold and warm and write the scoreboard (JSON and Markdown)
+         --provider agent     an AI agent answers the heal requests (no API key needed)
+         --provider heuristic a word-matching test adapter; not a measurement
   list                                                       list the scenarios
   demo                                                       start the portal, the debugger and the example for the demo
   reset  [--port 4100]                                       restore the portal and clear the demo's cache
@@ -52,20 +55,30 @@ async function main(): Promise<void> {
     case 'run': {
       const providerName = flag(args, 'provider');
       const heuristic = providerName === 'heuristic';
-      if (!heuristic && !process.env.GEMINI_API_KEY) {
-        console.error('GEMINI_API_KEY is not set, so the suite cannot be measured.\nSet the key and run again. To exercise the pipeline without a model, use "--provider heuristic"; that run is marked as not measured.');
+      const agent = providerName === 'agent';
+      if (!heuristic && !agent && !process.env.GEMINI_API_KEY) {
+        console.error('GEMINI_API_KEY is not set.\nEither set the key, or let an agent do the healing: "--provider agent" parks each heal request for an AI agent to answer (see the README). To exercise the pipeline without any model, use "--provider heuristic"; that run is marked as not measured.');
         process.exitCode = 2;
         return;
       }
       const outDir = resolve(flag(args, 'out') ?? (heuristic ? '.chaos/dev-results' : 'results'));
+      // On the agent path every heal request waits in this directory for an agent's answer.
+      const agentDir = resolve(flag(args, 'agent-dir') ?? '.chaos/agent');
+      let agentProvider: AgentProvider | null = null;
+      if (agent) {
+        rmSync(agentDir, { recursive: true, force: true });
+        agentProvider = new AgentProvider({ dir: agentDir, timeoutMs: Number(flag(args, 'answer-timeout') ?? '600') * 1000 });
+        console.log(`Heal requests wait in ${agentDir}.\nAn agent answers them with:  ${'selfheal'} agent wait ${agentDir}   and   ${'selfheal'} agent answer ${agentDir} <heal> '<json>'\n`);
+      }
       let lastLine = '';
       const board = await runSuite({
         scenarios: numbers(flag(args, 'scenarios')),
         seeds: numbers(flag(args, 'seeds')),
         outDir,
-        concurrency: Number(flag(args, 'concurrency') ?? '2'),
+        concurrency: agent ? 1 : Number(flag(args, 'concurrency') ?? '2'),
         model: flag(args, 'model'),
         ...(heuristic ? { provider: new HeuristicProvider() } : {}),
+        ...(agentProvider ? { provider: agentProvider, measured: true } : {}),
         onUpdate: (scoreboard) => {
           for (const row of scoreboard.rows) {
             if (row.state !== 'done' || !row.cold || !row.warm) continue;
@@ -78,6 +91,8 @@ async function main(): Promise<void> {
           }
         },
       });
+      // Tells a waiting agent that there is nothing more to answer.
+      if (agent) writeFileSync(join(agentDir, 'exit.json'), `${JSON.stringify({ code: 0, signal: null, endedAt: new Date().toISOString() })}\n`);
       console.log('');
       for (const item of board.aggregates) {
         console.log(

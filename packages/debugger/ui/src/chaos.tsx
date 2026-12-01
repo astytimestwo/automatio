@@ -26,6 +26,8 @@ function Cell({ row, run, active }: { row: ChaosRow; run: ChaosRunResult | null;
 export function ChaosView({ state, connection }: { state: AppState; connection: Connection }) {
   const board = state.scoreboard;
   const session = state.session;
+  // Unknown cost is shown as n/r (not reported), never as zero.
+  const usd = (value: number): string => (board?.costReported === false ? 'n/r' : formatUsd(value));
   const running = session?.chaosRunning ?? false;
   return (
     <main class="chaos" aria-label="Chaos suite">
@@ -71,6 +73,12 @@ export function ChaosView({ state, connection }: { state: AppState; connection: 
         </div>
       )}
 
+      {board && board.measured && board.costReported === false && (
+        <div class="notice" role="note">
+          Healed by an agent ({board.model}). An agent does not report token usage, so the cost columns are unknown, not zero, and recovery time includes the agent's own turn time.
+        </div>
+      )}
+
       {board && !board.measured && (
         <div class="notice notice-warn" role="alert">
           <b>Not a measurement.</b> This run used a test adapter ({board.provider}) instead of a model. It shows that the pipeline works; its success rate, latency and cost say nothing about real healing.
@@ -108,9 +116,9 @@ export function ChaosView({ state, connection }: { state: AppState; connection: 
               </div>
               <div class="tile">
                 <div class="tile-label">Cold run</div>
-                <div class="tile-value">{formatUsd(total.coldCostPerRunUsd)}</div>
+                <div class="tile-value">{usd(total.coldCostPerRunUsd)}</div>
                 <div class="tile-sub">
-                  per run · {total.coldLlmCalls} calls total{total.coldCostPerHealedRunUsd !== null ? ` · ${formatUsd(total.coldCostPerHealedRunUsd)} per healed run` : ''}
+                  per run · {total.coldLlmCalls} calls total{total.coldCostPerHealedRunUsd !== null ? ` · ${usd(total.coldCostPerHealedRunUsd)} per healed run` : ''}
                 </div>
               </div>
               <div class="tile">
@@ -119,7 +127,7 @@ export function ChaosView({ state, connection }: { state: AppState; connection: 
                   {total.warmLlmCallsAfterPass} {total.warmLlmCallsAfterPass === 1 ? 'call' : 'calls'}
                 </div>
                 <div class="tile-sub" title="A scenario that fails cleanly has nothing to cache, so its warm run asks the model again.">
-                  after a pass · expected 0 · {total.warmLlmCalls} incl. clean failures · {formatUsd(total.warmCostUsd)}
+                  after a pass · expected 0 · {total.warmLlmCalls} incl. clean failures · {usd(total.warmCostUsd)}
                 </div>
               </div>
             </div>
@@ -163,14 +171,14 @@ export function ChaosView({ state, connection }: { state: AppState; connection: 
                   <td class="num mono">{row.cold?.healedSteps ?? ''}</td>
                   <td class="num mono">{row.cold?.llmCalls ?? ''}</td>
                   <td class="num mono">{row.cold ? `${row.cold.inputTokens} / ${row.cold.outputTokens}` : ''}</td>
-                  <td class="num mono">{row.cold ? formatUsd(row.cold.costUsd) : ''}</td>
+                  <td class="num mono">{row.cold ? usd(row.cold.costUsd) : ''}</td>
                   <td class="num mono">{row.cold ? row.cold.recoveryMs.map(ms).join(', ') || '–' : ''}</td>
                   <td class="num mono">{row.cold ? row.cold.detectMs.map(ms).join(', ') || '–' : ''}</td>
                   <td>
                     <Cell row={row} run={row.warm} active={row.state === 'warm'} />
                   </td>
                   <td class={`num mono ${row.warm && row.warm.llmCalls > 0 ? 'v-warn' : ''}`}>{row.warm?.llmCalls ?? ''}</td>
-                  <td class="num mono">{row.warm ? formatUsd(row.warm.costUsd) : ''}</td>
+                  <td class="num mono">{row.warm ? usd(row.warm.costUsd) : ''}</td>
                 </tr>
               ))}
             </tbody>

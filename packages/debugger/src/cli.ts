@@ -2,7 +2,7 @@
 import { spawn } from 'node:child_process';
 import { existsSync, statSync } from 'node:fs';
 import { basename, dirname, resolve } from 'node:path';
-import { BRAND } from '@selfheal/protocol';
+import { BRAND, envName } from '@selfheal/protocol';
 import { type ChaosHook, startDebugger } from './server.ts';
 
 const HELP = `${BRAND.name} — live debugger
@@ -17,8 +17,16 @@ const HELP = `${BRAND.name} — live debugger
 
   ${BRAND.name} mcp
       Serve the Model Context Protocol on standard input and output, so an AI coding
-      agent can run scripts, read traces and heals, and review the selector cache.
+      agent can run scripts, heal their failing steps itself (no model API key needed),
+      read traces and review the selector cache.
       Register it in your agent, for example:  claude mcp add ${BRAND.name} -- npx ${BRAND.name} mcp
+
+  ${BRAND.name} agent start <script> [-- script args]     start a run whose heal requests wait for an answer
+  ${BRAND.name} agent wait <run> [--timeout seconds]      next heal request, or the final result (JSON)
+  ${BRAND.name} agent answer <run> <heal> '<json answer>' [--model name]
+  ${BRAND.name} agent stop <run>
+      The same loop as the MCP tools, as commands, for harnesses that run shell commands.
+      <run> is a run id, or a directory used with ${envName('AGENT_DIR')}.
 
 The UI is served on 127.0.0.1 only and needs the token in the printed URL.`;
 
@@ -79,6 +87,47 @@ async function main(): Promise<void> {
     if (args.includes('--open')) openInBrowser(url);
     process.on('SIGINT', () => void handle.close().then(() => process.exit(0)));
     return;
+  }
+  if (command === 'agent') {
+    const { answerHeal, describeRequest, resolveRunDir, startAgentRun, stopRun, waitForRun } = await import('./agent-runs.ts');
+    const cwd = process.cwd();
+    const action = target;
+    const positional = args.slice(2).filter((arg, index, all) => !arg.startsWith('--') && !(index > 0 && ['--timeout', '--model'].includes(all[index - 1]!)));
+    const print = (value: unknown) => console.log(JSON.stringify(value, null, 2));
+    if (action === 'start') {
+      if (!positional[0] || !existsSync(resolve(positional[0]))) throw new Error('Give the script to run.');
+      const { info } = startAgentRun({ cwd, script: positional[0], args: scriptArgs, traceRoots: [resolve(cwd, BRAND.dir, 'traces')] });
+      print({ run: info.id, next: `${BRAND.name} agent wait ${info.id}` });
+      return;
+    }
+    const dir = positional[0] ? resolveRunDir(cwd, positional[0]) : null;
+    if (!dir) throw new Error('No such run.');
+    if (action === 'wait') {
+      const result = await waitForRun(dir, Math.max(1, Number(option(args, 'timeout') ?? '45')) * 1000);
+      if (result.type === 'heal_request') {
+        console.log(describeRequest(positional[0]!, result.request).replace('call answer_heal with run', `run "${BRAND.name} agent answer" with run`));
+        console.log(`\n=== SCREENSHOT ===\n${result.screenshot ?? '(none)'}`);
+      } else if (result.type === 'finished') print({ type: 'finished', exitCode: result.exit?.code ?? null, runs: result.runs, outputTail: result.output });
+      else print({ type: 'still_running', outputTail: result.output });
+      return;
+    }
+    if (action === 'answer') {
+      let answer: unknown;
+      try {
+        answer = JSON.parse(positional[2] ?? '');
+      } catch {
+        throw new Error('The answer must be JSON.');
+      }
+      const result = answerHeal(dir, positional[1] ?? '', answer, option(args, 'model'));
+      if (!result.ok) throw new Error(result.message);
+      console.log(result.message);
+      return;
+    }
+    if (action === 'stop') {
+      console.log(stopRun(dir) ? 'Stop signal sent.' : 'The run is not running.');
+      return;
+    }
+    throw new Error('Use: agent start | wait | answer | stop');
   }
   if (command === 'mcp') {
     const { serveMcp } = await import('./mcp.ts');

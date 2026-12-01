@@ -313,7 +313,7 @@ export class Session {
       script: process.argv[1] ?? null,
       traceDir: this.trace?.dir ?? null,
       cacheFile: this.options.cache.mode === 'off' ? null : this.cache.file,
-      healing: { enabled: !!this.healer, reason: this.healUnavailable, provider: this.provider?.name ?? null, model: this.provider?.model ?? null },
+      healing: { enabled: !!this.healer, reason: this.healUnavailable, provider: this.provider?.name ?? null, model: this.provider?.model ?? null, costReported: this.provider?.costReporting !== 'none' },
       viewport,
       limits: { maxRunUsd: options.budget.maxRunUsd, maxHealsPerRun: options.budget.maxHealsPerRun, maxAttemptsPerStep: options.budget.maxAttemptsPerStep },
     });
@@ -799,9 +799,15 @@ export class Session {
         expectedRect,
         expectation: step.options.expect ? describeExpectation(step.options.expect) : [],
         expectUrl: step.options.expect?.url ?? null,
-        retryExisting: () => this.attempt(step, candidates, { quietMs: 600, maxMs: 2500 }),
+        retryExisting: () => {
+          this.extendDeadline(step);
+          return this.attempt(step, candidates, { quietMs: 600, maxMs: 2500 });
+        },
         existingMatches: () => this.anyMatches(candidates),
-        tryLocator: (locator, reveal) => this.attempt(step, [{ source: 'heal', target: locator, reveal }], { quietMs: 800, maxMs: 3000 }),
+        tryLocator: (locator, reveal) => {
+          this.extendDeadline(step);
+          return this.attempt(step, [{ source: 'heal', target: locator, reveal }], { quietMs: 800, maxMs: 3000 });
+        },
         coverOf: async (locator) => (await probeOnce(this.driver.query(locator), step.action, this.riskConfig).catch(() => null))?.info?.cover ?? null,
         hasActed: () => step.actedPaths.length > 0,
         actedOn: (element) => step.actedPaths.some((acted) => acted.path === element.path || (acted.tag === element.tag && acted.role === element.role && acted.name !== null && acted.name === element.name)),
@@ -873,6 +879,15 @@ export class Session {
     }
     const resolvedBy: ResolvedBy = outcome.by === 'human' ? 'human' : outcome.candidate?.source === 'cache' ? 'cache' : 'authored';
     this.finish(step, outcome.by === 'human' ? 'human' : 'passed', { resolvedBy });
+  }
+
+  /**
+   * A heal can take longer than the step's own time limit (a slow model, an agent
+   * that thinks). The action it leads to still gets its normal time to run and to
+   * meet its post-condition.
+   */
+  private extendDeadline(step: StepRuntime): void {
+    step.deadline = Math.max(step.deadline, Date.now() + this.options.timeouts.actionMs + this.options.timeouts.expectMs);
   }
 
   /** One look, without waiting: does any candidate match at least one element? */
@@ -1215,7 +1230,7 @@ export class Session {
       output: this.lastOutput,
       outputs: this.outputs,
       traceDir: this.trace?.dir ?? null,
-      summary: summaryLine({ ...partial, heals: Math.max(healed, this.ledger.heals) }),
+      summary: summaryLine({ ...partial, heals: Math.max(healed, this.ledger.heals), costReported: this.provider?.costReporting !== 'none' }),
     };
   }
 

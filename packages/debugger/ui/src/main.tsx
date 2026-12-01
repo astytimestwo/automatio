@@ -270,9 +270,9 @@ function App() {
             <span class="metric-label">heals</span>
             <span class={`metric-value mono${run.cost.heals > 0 ? ' v-heal' : ''}`}>{run.cost.heals}</span>
           </span>
-          <span class="metric" title="Model cost of this run, from the token usage the API returned">
+          <span class="metric" title={run.healing?.costReported === false ? 'This healer reports no token usage, so the cost is unknown' : 'Model cost of this run, from the token usage the API returned'}>
             <span class="metric-label">cost</span>
-            <span class="metric-value mono">{formatUsd(run.cost.usd)}</span>
+            <span class="metric-value mono">{run.healing?.costReported === false && run.cost.llmCalls > 0 ? 'n/r' : formatUsd(run.cost.usd)}</span>
           </span>
           {!state.connected && <span class="status status-failed">disconnected</span>}
         </div>

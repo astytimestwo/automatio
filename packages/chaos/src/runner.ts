@@ -21,6 +21,11 @@ export interface SuiteOptions {
    * not measured and is written under a different file name.
    */
   provider?: HealProvider;
+  /**
+   * Set when `provider` is a real healer (an agent answering through MCP, another
+   * model API) rather than a test adapter. The scoreboard then counts as measured.
+   */
+  measured?: boolean;
   model?: string;
   concurrency?: number;
   onUpdate?: (scoreboard: Scoreboard) => void;
@@ -150,7 +155,8 @@ export async function runSuite(options: SuiteOptions): Promise<Scoreboard> {
   rmSync(runsDir, { recursive: true, force: true });
   mkdirSync(runsDir, { recursive: true });
 
-  const measured = !options.provider;
+  const measured = options.measured ?? !options.provider;
+  const costReported = options.provider?.costReporting !== 'none';
   const model = options.provider?.model ?? options.model ?? process.env.SELFHEAL_MODEL ?? DEFAULT_MODEL;
   const price = DEFAULT_PRICES[model];
   const rows: ChaosRow[] = [];
@@ -165,7 +171,8 @@ export async function runSuite(options: SuiteOptions): Promise<Scoreboard> {
     finishedAt: null,
     provider: options.provider?.name ?? 'gemini',
     model,
-    prices: measured && price ? { inputPerMTok: price.inputPerMTok, outputPerMTok: price.outputPerMTok, source: price.source, asOf: price.asOf } : null,
+    prices: measured && costReported && price ? { inputPerMTok: price.inputPerMTok, outputPerMTok: price.outputPerMTok, source: price.source, asOf: price.asOf } : null,
+    costReported,
     machine: `${platform()} ${arch()}, ${cpus().length} cores, ${cpus()[0]?.model ?? 'unknown CPU'}`,
     rows,
     aggregates: [],
@@ -201,6 +208,8 @@ export async function runSuite(options: SuiteOptions): Promise<Scoreboard> {
     await browser.close().catch(() => undefined);
   }
   scoreboard.finishedAt = new Date().toISOString();
+  // An agent names its model in its answers; record what it said.
+  if (options.provider) scoreboard.model = options.provider.model;
   publish();
 
   const stem = measured ? 'scoreboard' : 'dev-scoreboard-NOT-MEASURED';
@@ -220,8 +229,12 @@ const mark = (row: ChaosRow, run: ChaosRunResult | null): string => {
 /** The scoreboard as a Markdown document. Every number in it comes from the runs it describes. */
 export function scoreboardMarkdown(scoreboard: Scoreboard): string {
   const lines: string[] = [];
+  // Unknown cost is written as n/r (not reported), never as zero.
+  const usd = (value: number): string => (scoreboard.costReported === false ? 'n/r' : formatUsd(value));
   if (!scoreboard.measured) {
     lines.push('> **NOT A MEASUREMENT.** This run used a test adapter instead of a model. It exercises the pipeline; its numbers say nothing about healing quality, latency or cost.', '');
+  } else if (scoreboard.costReported === false) {
+    lines.push('> Healed by an agent through the agent path (MCP tools or the `agent` commands). An agent does not report token usage, so every cost shown is **unknown, not zero**, and recovery time includes the agent\'s own turn time.', '');
   }
   lines.push(`Model: \`${scoreboard.model}\` (${scoreboard.provider})${scoreboard.prices ? ` at $${scoreboard.prices.inputPerMTok} input / $${scoreboard.prices.outputPerMTok} output per 1M tokens (${scoreboard.prices.source}, read ${scoreboard.prices.asOf})` : ''}  `);
   lines.push(`Run: ${scoreboard.startedAt}${scoreboard.finishedAt ? ` to ${scoreboard.finishedAt}` : ' (in progress)'} on ${scoreboard.machine}`, '');
@@ -229,7 +242,7 @@ export function scoreboardMarkdown(scoreboard: Scoreboard): string {
   lines.push('|---|---|---|---|---|---|---|---|---|---|---|---|---|---|');
   for (const item of scoreboard.aggregates) {
     lines.push(
-      `| ${item.seedGroup} | ${item.scenarios} | ${item.successes}/${item.scenarios} (${pct(item.successRate)}) | ${item.falseHeals} (${pct(item.falseHealRate)}) | ${ms(item.recoveryP50Ms)} | ${ms(item.recoveryP95Ms)} | ${ms(item.detectP50Ms)} | ${ms(item.detectP95Ms)} | ${item.coldLlmCalls} | ${formatUsd(item.coldCostPerRunUsd)} | ${item.coldCostPerHealedRunUsd === null ? '–' : formatUsd(item.coldCostPerHealedRunUsd)} | ${item.warmLlmCallsAfterPass} | ${item.warmLlmCalls} | ${formatUsd(item.warmCostUsd)} |`,
+      `| ${item.seedGroup} | ${item.scenarios} | ${item.successes}/${item.scenarios} (${pct(item.successRate)}) | ${item.falseHeals} (${pct(item.falseHealRate)}) | ${ms(item.recoveryP50Ms)} | ${ms(item.recoveryP95Ms)} | ${ms(item.detectP50Ms)} | ${ms(item.detectP95Ms)} | ${item.coldLlmCalls} | ${usd(item.coldCostPerRunUsd)} | ${item.coldCostPerHealedRunUsd === null ? '–' : usd(item.coldCostPerHealedRunUsd)} | ${item.warmLlmCallsAfterPass} | ${item.warmLlmCalls} | ${usd(item.warmCostUsd)} |`,
     );
   }
   lines.push('', 'Recovery is measured from "failure detected" to "step completed". Detection (step start to failure classified) is shown separately. Negative controls count as successes when they fail cleanly. A scenario that fails cleanly has nothing to cache, so its warm run calls the model again; "warm LLM calls after a pass" counts only scenarios whose cold run passed, and that is the number expected to be zero.', '');
@@ -244,7 +257,7 @@ export function scoreboardMarkdown(scoreboard: Scoreboard): string {
       const warm = row.warm;
       const note = cold && !meetsExpectation({ expected: row.expected }, cold.status as never) ? (cold.status === 'false-heal' ? cold.groundTruth.detail || cold.output.detail : (cold.error ?? cold.groundTruth.detail)) : '';
       lines.push(
-        `| ${row.id} | ${row.name} | ${row.seed} | ${row.expected} | ${mark(row, cold)} | ${cold?.healedSteps ?? ''} | ${cold?.llmCalls ?? ''} | ${cold ? `${cold.inputTokens} / ${cold.outputTokens}` : ''} | ${cold ? formatUsd(cold.costUsd) : ''} | ${cold ? cold.recoveryMs.map((value) => ms(value)).join(', ') || '–' : ''} | ${cold ? cold.detectMs.map((value) => ms(value)).join(', ') || '–' : ''} | ${mark(row, warm)} | ${warm?.llmCalls ?? ''} | ${warm ? formatUsd(warm.costUsd) : ''} | ${note.replace(/\|/g, '\\|').slice(0, 160)} |`,
+        `| ${row.id} | ${row.name} | ${row.seed} | ${row.expected} | ${mark(row, cold)} | ${cold?.healedSteps ?? ''} | ${cold?.llmCalls ?? ''} | ${cold ? `${cold.inputTokens} / ${cold.outputTokens}` : ''} | ${cold ? usd(cold.costUsd) : ''} | ${cold ? cold.recoveryMs.map((value) => ms(value)).join(', ') || '–' : ''} | ${cold ? cold.detectMs.map((value) => ms(value)).join(', ') || '–' : ''} | ${mark(row, warm)} | ${warm?.llmCalls ?? ''} | ${warm ? usd(warm.costUsd) : ''} | ${note.replace(/\|/g, '\\|').slice(0, 160)} |`,
       );
     }
     lines.push('');

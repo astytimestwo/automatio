@@ -41,6 +41,8 @@ export { ProviderError, checkExtractAnswer, checkTargetAnswer } from './healer/p
 export { GeminiProvider, geminiSmokeTest } from './providers/gemini.ts';
 export { OpenAiCompatibleProvider, usageFromChat } from './providers/openai-compatible.ts';
 export type { OpenAiCompatibleOptions } from './providers/openai-compatible.ts';
+export { AgentProvider } from './providers/agent.ts';
+export type { AgentProviderOptions } from './providers/agent.ts';
 export { CommandProvider } from './providers/command.ts';
 export type { CommandProviderOptions } from './providers/command.ts';
 export { providerFromEnvironment } from './providers/select.ts';

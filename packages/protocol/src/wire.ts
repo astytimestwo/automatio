@@ -94,6 +94,8 @@ export const Scoreboard = z.object({
   provider: z.string(),
   model: z.string(),
   prices: z.object({ inputPerMTok: z.number(), outputPerMTok: z.number(), source: z.string(), asOf: z.string() }).nullable(),
+  /** False when the healer reports no token usage (an agent): the cost columns are then unknown, not zero. */
+  costReported: z.boolean().default(true),
   machine: z.string(),
   rows: z.array(ChaosRow),
   aggregates: z.array(ChaosAggregate),

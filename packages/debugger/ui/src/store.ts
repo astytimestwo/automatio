@@ -76,7 +76,7 @@ export interface RunView {
   state: RunState;
   stateDetail: string | null;
   stateIndex: number | null;
-  healing: { enabled: boolean; reason: string | null; provider: string | null; model: string | null } | null;
+  healing: { enabled: boolean; reason: string | null; provider: string | null; model: string | null; costReported?: boolean } | null;
   viewport: { width: number; height: number };
   steps: StepView[];
   target: OverlayBox | null;

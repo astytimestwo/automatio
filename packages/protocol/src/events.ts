@@ -104,6 +104,8 @@ export const RunStartedEvent = z.object({
     reason: z.string().nullable(),
     provider: z.string().nullable(),
     model: z.string().nullable(),
+    /** False when the provider cannot report token usage (an agent, a command): cost is then unknown, not zero. */
+    costReported: z.boolean().default(true),
   }),
   viewport: z.object({ width: z.number(), height: z.number() }),
   limits: z.object({ maxRunUsd: z.number(), maxHealsPerRun: z.number(), maxAttemptsPerStep: z.number() }),
@@ -353,11 +355,13 @@ export function formatDuration(ms: number): string {
   return `${(ms / 1000).toFixed(1)}s`;
 }
 
-export function summaryLine(run: { heals: number; healMs: number; costUsd: number; cacheWrites: number; status: string; durationMs: number }): string {
+export function summaryLine(run: { heals: number; healMs: number; costUsd: number; cacheWrites: number; status: string; durationMs: number; costReported?: boolean }): string {
   if (run.heals === 0) {
     return `${run.status === 'passed' ? 'Passed' : run.status === 'aborted' ? 'Aborted' : 'Failed'} in ${formatDuration(run.durationMs)} · No heals · Cost: ${formatUsd(run.costUsd)}`;
   }
+  // A provider that reports no token usage leaves the cost unknown. Unknown is not shown as zero.
+  const cost = run.costReported === false ? 'Cost: not reported' : `Cost: ${formatUsd(run.costUsd)}`;
   const cached = run.cacheWrites > 0 ? 'Cached for next run' : 'Nothing cached';
   const lead = run.status === 'passed' ? `Healed in ${formatDuration(run.healMs)}` : `Failed after ${run.heals} heal attempt${run.heals === 1 ? '' : 's'} (${formatDuration(run.healMs)})`;
-  return `${lead} · Cost: ${formatUsd(run.costUsd)} · ${cached}`;
+  return `${lead} · ${cost} · ${cached}`;
 }

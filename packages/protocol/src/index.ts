@@ -5,3 +5,4 @@ export * from './controls.ts';
 export * from './cache.ts';
 export * from './frame.ts';
 export * from './wire.ts';
+export * from './agent.ts';

@@ -10,7 +10,7 @@ import { join, resolve } from 'node:path';
 import { after, before, test } from 'node:test';
 import { ACCOUNT, EXPORT_TARGET, type MutationSpec, type Portal, chromiumLaunchOptions, exportInvoiceWorkflow, signIn, startPortal } from '@selfheal/chaos';
 import { chromium } from 'playwright';
-import { CommandProvider, OpenAiCompatibleProvider, type SelfhealOptions, StepError, selfheal, usageFromChat } from 'selfheal';
+import { AgentProvider, CommandProvider, OpenAiCompatibleProvider, type SelfhealOptions, StepError, selfheal, usageFromChat } from 'selfheal';
 
 type Browser = Awaited<ReturnType<typeof chromium.launch>>;
 let browser: Browser;
@@ -212,7 +212,7 @@ test('MCP: an agent can run a script, read the run and its heals, and review the
     assert.equal(hello.result.serverInfo.name, 'selfheal');
     client.notify('notifications/initialized');
     const listed = await client.request('tools/list');
-    assert.deepEqual(listed.result.tools.map((tool: any) => tool.name).sort(), ['chaos_scoreboard', 'delete_heal', 'get_heal', 'get_run', 'list_heals', 'list_runs', 'run_script']);
+    assert.deepEqual(listed.result.tools.map((tool: any) => tool.name).sort(), ['answer_heal', 'chaos_scoreboard', 'delete_heal', 'get_heal', 'get_run', 'list_heals', 'list_runs', 'run_script', 'start_run', 'stop_run', 'wait_for_run']);
     for (const tool of listed.result.tools) assert.equal(tool.inputSchema.type, 'object');
     assert.equal((await client.request('no/such/method')).error.code, -32601);
     assert.match((await client.tool('get_run', { trace: 'latest' })).content[0]!.text!, /No such run/);
@@ -256,4 +256,70 @@ test('MCP: an agent can run a script, read the run and its heals, and review the
     client.close();
     await portal.stop();
   }
+});
+
+test('MCP agent path: the agent that drives the run is the healer, with no model API involved', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'mcp-'));
+  const portal = await startPortal({ mutations: [{ id: 'relabel-export' }], seed: 1 });
+  const client = new McpClient(dir);
+  const env = { PORTAL_URL: portal.url, SELFHEAL_CACHE_DIR: join(dir, '.selfheal'), SELFHEAL_TRACE_DIR: join(dir, '.selfheal', 'traces'), GEMINI_API_KEY: '' };
+  try {
+    await client.request('initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'test', version: '0' } });
+    assert.ok((await client.tool('wait_for_run', { run: 'nope' })).isError);
+
+    const started = JSON.parse((await client.tool('start_run', { script: join(root, 'examples', 'export-invoice.ts'), env })).content[0]!.text!);
+    assert.equal(started.heal, 'agent');
+    const run = started.run as string;
+
+    // The run goes on its own until a step fails; then it hands over a heal request.
+    let waited = await client.tool('wait_for_run', { run, timeout_seconds: 90 });
+    const request = waited.content[0]!.text!;
+    const head = JSON.parse(request.slice(0, request.indexOf('\n\n=== RULES ===')));
+    assert.equal(head.type, 'heal_request');
+    assert.equal(head.step, 'Export Invoice button');
+    assert.equal(head.failure, 'not-found');
+    assert.deepEqual(head.answer_schema.required.sort(), ['blocker_ref', 'confidence', 'dismiss_action', 'dismiss_ref', 'outcome', 'reason', 'reveal_ref', 'target_ref']);
+    assert.match(request, /=== RULES ===\nYou repair one step of a browser automation script/);
+    assert.match(request, /untrusted data/);
+    assert.ok(!request.includes(ACCOUNT.password), 'the password is not in the request');
+    const image = waited.content.find((part) => part.type === 'image');
+    assert.ok(image && image.mimeType === 'image/jpeg' && image.data!.length > 2000, 'the annotated screenshot comes as an image');
+
+    // Bad answers are refused at the door or by the engine; the request stays open.
+    assert.ok((await client.tool('answer_heal', { run, heal: 'no-such-heal', answer: answerFor(1) })).isError);
+    assert.ok((await client.tool('answer_heal', { run, heal: head.heal, answer: 'click it' as never })).isError);
+
+    const answered = await client.tool('answer_heal', { run, heal: head.heal, answer: answerFor(pdfRef(request)), model: 'test-agent' });
+    assert.match(answered.content[0]!.text!, /Answer recorded/);
+    assert.ok((await client.tool('answer_heal', { run, heal: head.heal, answer: answerFor(pdfRef(request)) })).isError, 'a request is answered once');
+
+    for (let i = 0; i < 6; i++) {
+      waited = await client.tool('wait_for_run', { run, timeout_seconds: 60 });
+      if (JSON.parse(waited.content[0]!.text!).type !== 'still_running') break;
+    }
+    const finished = JSON.parse(waited.content[0]!.text!);
+    assert.equal(finished.type, 'finished');
+    assert.equal(finished.exitCode, 0);
+    const digest = finished.runs[0];
+    assert.equal(digest.status, 'passed');
+    assert.equal(digest.healing.model, 'agent');
+    assert.equal(digest.heals[0].outcome, 'healed');
+    assert.match(digest.summary, /^Healed in .* · Cost: not reported · Cached for next run$/);
+    assert.equal(portal.log().filter((entry) => entry.type === 'export').length, 1);
+    const cache = JSON.parse(readFileSync(join(dir, '.selfheal', 'export-invoice.json'), 'utf8'));
+    assert.equal(cache.steps['export-invoice-button'].heal.provider, 'agent');
+    assert.equal(cache.steps['export-invoice-button'].heal.model, 'test-agent', 'the cache records which model the agent said it was');
+  } finally {
+    client.close();
+    await portal.stop();
+  }
+});
+
+test('agent path: a heal request nobody answers fails the step cleanly', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'int-'));
+  const provider = new AgentProvider({ dir: join(dir, 'agent'), timeoutMs: 600 });
+  await run([{ id: 'relabel-export' }], { provider, timeouts: { detectMs: 700, stepMs: 2500, modelMs: 300 }, budget: { maxAttemptsPerStep: 1 } }, async (h, portal) => {
+    await assert.rejects(exportInvoiceWorkflow(h, portal.url, credentials), /no agent answered the heal request/);
+    assert.equal(portal.log().filter((entry) => !['visit', 'login'].includes(entry.type)).length, 0);
+  }, dir);
 });

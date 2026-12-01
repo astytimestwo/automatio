@@ -33,7 +33,7 @@ export function Inspector({ state, connection, onTab }: { state: AppState; conne
       </div>
       <div class="tab-body" role="tabpanel">
         {state.tab === 'timeline' && <Timeline state={state} />}
-        {state.tab === 'heal' && <HealTab step={step} trace={traceId(run, state)} connection={connection} />}
+        {state.tab === 'heal' && <HealTab step={step} trace={traceId(run, state)} connection={connection} costReported={run.healing?.costReported !== false} />}
         {state.tab === 'output' && <OutputTab run={run} />}
         {state.tab === 'cache' && <CacheTab state={state} connection={connection} />}
       </div>
@@ -127,7 +127,8 @@ const FAILURE_WORDS: Record<string, string> = {
 
 const artifactCache = new Map<string, Promise<string>>();
 
-function HealAttempt({ heal, step, trace, connection }: { heal: HealView; step: StepView; trace: string | null; connection: Connection }) {
+function HealAttempt({ heal, step, trace, connection, costReported }: { heal: HealView; step: StepView; trace: string | null; connection: Connection; costReported: boolean }) {
+  const cost = costReported ? formatUsd(heal.costUsd) : 'cost not reported';
   const [tree, setTree] = useState<string | null>(null);
   const [answer, setAnswer] = useState<Record<string, unknown> | null>(null);
   const [zoom, setZoom] = useState(false);
@@ -172,7 +173,7 @@ function HealAttempt({ heal, step, trace, connection }: { heal: HealView; step: 
         <span class={`pill ${pending ? 'pill-heal' : good ? 'pill-ok' : 'pill-bad'}`}>{pending ? 'in progress' : heal.outcome}</span>
         {!pending && (
           <span class="heal-meta">
-            {heal.model ?? ''} · {formatDuration(heal.modelMs)} · {formatUsd(heal.costUsd)}
+            {heal.model ?? ''} · {formatDuration(heal.modelMs)} · {cost}
           </span>
         )}
       </header>
@@ -238,11 +239,9 @@ function HealAttempt({ heal, step, trace, connection }: { heal: HealView; step: 
       {heal.usage && !pending && (
         <dl class="kv kv-wide">
           <dt>Tokens</dt>
-          <dd>
-            {heal.usage.inputTokens} in · {heal.usage.outputTokens} out{heal.usage.thoughtTokens > 0 ? ` · ${heal.usage.thoughtTokens} reasoning` : ''}
-          </dd>
+          <dd>{costReported ? `${heal.usage.inputTokens} in · ${heal.usage.outputTokens} out${heal.usage.thoughtTokens > 0 ? ` · ${heal.usage.thoughtTokens} reasoning` : ''}` : 'not reported by this healer'}</dd>
           <dt>Cost</dt>
-          <dd>{formatUsd(heal.costUsd)}</dd>
+          <dd>{costReported ? formatUsd(heal.costUsd) : 'not reported'}</dd>
           <dt>Latency</dt>
           <dd>
             {formatDuration(heal.modelMs)} model · {formatDuration(heal.captureMs)} capture
@@ -280,7 +279,7 @@ function HealAttempt({ heal, step, trace, connection }: { heal: HealView; step: 
   );
 }
 
-function HealTab({ step, trace, connection }: { step: StepView | undefined; trace: string | null; connection: Connection }) {
+function HealTab({ step, trace, connection, costReported }: { step: StepView | undefined; trace: string | null; connection: Connection; costReported: boolean }) {
   if (!step) return <p class="hint">Select a step to see how it was healed.</p>;
   if (step.heals.length === 0) {
     return (
@@ -302,7 +301,7 @@ function HealTab({ step, trace, connection }: { step: StepView | undefined; trac
     <div class="heals">
       <h3 class="pane-title">{step.intent}</h3>
       {step.heals.map((heal) => (
-        <HealAttempt key={heal.healId} heal={heal} step={step} trace={trace} connection={connection} />
+        <HealAttempt key={heal.healId} heal={heal} step={step} trace={trace} connection={connection} costReported={costReported} />
       ))}
     </div>
   );

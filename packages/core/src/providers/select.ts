@@ -1,6 +1,7 @@
 import { envName, readEnv } from '@selfheal/protocol';
 import type { ResolvedOptions } from '../config.ts';
 import type { HealProvider } from '../healer/provider.ts';
+import { AgentProvider } from './agent.ts';
 import { CommandProvider } from './command.ts';
 import { GeminiProvider } from './gemini.ts';
 import { OpenAiCompatibleProvider } from './openai-compatible.ts';
@@ -9,6 +10,7 @@ import { OpenAiCompatibleProvider } from './openai-compatible.ts';
  * Picks the built-in provider from the options and the environment, so a script
  * can be pointed at a different model without changing its code:
  *
+ *   <PREFIX>_PROVIDER=agent               <PREFIX>_AGENT_DIR (set by the MCP tool start_run): the driving agent answers
  *   <PREFIX>_PROVIDER=gemini   (default)  GEMINI_API_KEY, <PREFIX>_MODEL
  *   <PREFIX>_PROVIDER=openai              <PREFIX>_BASE_URL or OPENAI_BASE_URL, <PREFIX>_API_KEY or OPENAI_API_KEY, <PREFIX>_MODEL
  *   <PREFIX>_PROVIDER=command             <PREFIX>_PROVIDER_COMMAND="my-agent --print", <PREFIX>_PROVIDER_INPUT=prompt|json
@@ -35,5 +37,11 @@ export function providerFromEnvironment(options: ResolvedOptions): { provider: H
     const input = readEnv('PROVIDER_INPUT') === 'json' ? 'json' : 'prompt';
     return { provider: new CommandProvider({ command, model: options.model, input }), reason: null };
   }
-  return { provider: null, reason: `unknown provider "${kind}" in ${envName('PROVIDER')} (use gemini, openai or command)` };
+  if (kind === 'agent') {
+    const dir = readEnv('AGENT_DIR');
+    if (!dir) return { provider: null, reason: `${envName('AGENT_DIR')} is not set (start the run through the MCP tool start_run, or "agent start")` };
+    const timeout = Number(readEnv('AGENT_TIMEOUT_MS') ?? '');
+    return { provider: new AgentProvider({ dir, ...(Number.isFinite(timeout) && timeout > 0 ? { timeoutMs: timeout } : {}), ...(options.model ? { model: options.model } : {}) }), reason: null };
+  }
+  return { provider: null, reason: `unknown provider "${kind}" in ${envName('PROVIDER')} (use agent, gemini, openai or command)` };
 }

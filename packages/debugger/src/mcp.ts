@@ -3,6 +3,7 @@ import { existsSync, readFileSync, readdirSync, renameSync, writeFileSync } from
 import { basename, join, resolve, sep } from 'node:path';
 import { createInterface } from 'node:readline';
 import { BRAND, CacheFile, Scoreboard, envName, stableStringify } from '@selfheal/protocol';
+import { answerHeal, describeRequest, resolveRunDir, startAgentRun, stopRun, waitForRun } from './agent-runs.ts';
 import { digestRun, listTraceDirs, locatorAsCode, readTraceEvents } from './traces.ts';
 
 /**
@@ -72,10 +73,88 @@ export function createTools(options: McpOptions): ToolDefinition[] {
     }
   };
 
+  const runDir = (value: unknown): string | null => (typeof value === 'string' && value !== '' ? resolveRunDir(cwd, value) : null);
+
   return [
     {
+      name: 'start_run',
+      description: `Start a browser automation script that uses ${BRAND.name}, with YOU as the healer. No model API key is needed. The script runs in the background; this returns at once with a run id. Then call wait_for_run. When a step fails because the page changed, wait_for_run hands you a heal request (the step, what went wrong, a numbered list of the page's elements and a screenshot); you answer it with answer_heal by pointing at element numbers, and the engine validates your answer by performing the step. Repeat wait_for_run until it reports the run as finished.`,
+      inputSchema: {
+        type: 'object',
+        properties: {
+          script: { type: 'string', description: 'Path to the script, relative to the working directory or absolute.' },
+          args: { type: 'array', items: { type: 'string' }, description: 'Arguments passed to the script.' },
+          env: { type: 'object', additionalProperties: { type: 'string' }, description: 'Extra environment variables for the script.' },
+          heal: { type: 'string', enum: ['agent', 'configured', 'off'], description: '"agent" (default): heal requests come to you. "configured": the script uses whatever model provider its environment sets up. "off": no healing.' },
+          answer_timeout_seconds: { type: 'number', description: 'How long the run waits for each of your answers before the step fails. Default 300.' },
+        },
+        required: ['script'],
+        additionalProperties: false,
+      },
+      run(args) {
+        const script = resolve(cwd, String(args.script ?? ''));
+        if (!existsSync(script)) return failure(`No such script: ${script}`);
+        const heal = args.heal === 'configured' || args.heal === 'off' ? args.heal : 'agent';
+        const { info } = startAgentRun({ cwd, script, args: ((args.args as unknown[] | undefined) ?? []).map(String), env: (args.env && typeof args.env === 'object' ? args.env : {}) as Record<string, string>, traceRoots, heal, timeoutMs: args.answer_timeout_seconds ? Math.max(10, Number(args.answer_timeout_seconds)) * 1000 : undefined });
+        return text({ run: info.id, script: info.script, heal, next: `Call wait_for_run with run "${info.id}".` });
+      },
+    },
+    {
+      name: 'wait_for_run',
+      description: 'Wait for a run started with start_run. Returns one of: a heal request for you to answer (type "heal_request", with the rules, the step, the numbered element list and the annotated screenshot); the final result (type "finished": every step, failure and heal, and the script\'s output); or type "still_running" if nothing happened within the timeout, in which case call it again.',
+      inputSchema: {
+        type: 'object',
+        properties: { run: { type: 'string', description: 'Run id from start_run.' }, timeout_seconds: { type: 'number', description: 'How long to wait. Default 45.' }, include_screenshot: { type: 'boolean', description: 'Attach the screenshot of a heal request as an image. Default true.' } },
+        required: ['run'],
+        additionalProperties: false,
+      },
+      async run(args) {
+        const dir = runDir(args.run);
+        if (!dir) return failure('No such run.');
+        const result = await waitForRun(dir, Math.max(1, Math.min(600, Number(args.timeout_seconds ?? 45))) * 1000);
+        if (result.type === 'heal_request') {
+          const content: ToolContent[] = [{ type: 'text', text: describeRequest(String(args.run), result.request) }];
+          if (result.screenshot && args.include_screenshot !== false) content.push({ type: 'image', data: readFileSync(result.screenshot).toString('base64'), mimeType: 'image/jpeg' });
+          return { content };
+        }
+        if (result.type === 'finished') return text({ type: 'finished', exitCode: result.exit?.code ?? null, runs: result.runs, outputTail: result.output });
+        return text({ type: 'still_running', outputTail: result.output, next: 'Call wait_for_run again.' });
+      },
+    },
+    {
+      name: 'answer_heal',
+      description: 'Answer a heal request from wait_for_run. You point at numbered elements; you never write a selector. Use only numbers from the element list. If no element does the job the step describes, answer with outcome "absent": that is a correct and valued answer, and a wrong click on a live site is worse than a failed run. The engine builds the locator itself, performs the step, checks its post-condition, and only then caches the result. Call wait_for_run afterwards to see what happened.',
+      inputSchema: {
+        type: 'object',
+        properties: {
+          run: { type: 'string', description: 'Run id.' },
+          heal: { type: 'string', description: 'Heal id from the heal request.' },
+          answer: { type: 'object', description: 'The answer object. It must fit the answer_schema given in the heal request, for example { "outcome": "target", "target_ref": 12, "blocker_ref": null, "dismiss_action": null, "dismiss_ref": null, "reveal_ref": null, "confidence": 0.9, "reason": "…" }.' },
+          model: { type: 'string', description: 'The model you are, e.g. "claude-sonnet-5-5 in Claude Code". Recorded with the heal.' },
+        },
+        required: ['run', 'heal', 'answer'],
+        additionalProperties: false,
+      },
+      run(args) {
+        const dir = runDir(args.run);
+        if (!dir) return failure('No such run.');
+        const result = answerHeal(dir, String(args.heal ?? ''), args.answer, typeof args.model === 'string' ? args.model : undefined);
+        return result.ok ? text(`${result.message} Call wait_for_run again.`) : failure(result.message);
+      },
+    },
+    {
+      name: 'stop_run',
+      description: 'Stop a run started with start_run.',
+      inputSchema: { type: 'object', properties: { run: { type: 'string' } }, required: ['run'], additionalProperties: false },
+      run(args) {
+        const dir = runDir(args.run);
+        if (!dir) return failure('No such run.');
+        return text(stopRun(dir) ? 'Stop signal sent.' : 'The run is not running.');
+      },
+    },
+    {
       name: 'run_script',
-      description: `Run a browser automation script that uses ${BRAND.name} and return what happened: every step with its status, which step failed and why, every heal with the old selector, the new locator and the model's reason, and the cost. Use this to reproduce a failure or to check a fix. The script runs unattended: a step that needs a human (a CAPTCHA, a high-risk action) fails with a clear message.`,
+      description: `Run a browser automation script that uses ${BRAND.name} to the end and return what happened: every step with its status, which step failed and why, every heal, and the cost. Healing here is done by whatever model provider the script's environment configures (or not at all); to heal failing steps yourself, use start_run instead. The script runs unattended: a step that needs a human (a CAPTCHA, a high-risk action) fails with a clear message.`,
       inputSchema: {
         type: 'object',
         properties: {
@@ -263,7 +342,7 @@ export function serveMcp(options: McpOptions, input: NodeJS.ReadableStream = pro
       switch (method) {
         case 'initialize': {
           const requested = String(params?.protocolVersion ?? '');
-          send({ id, result: { protocolVersion: SUPPORTED_PROTOCOLS.includes(requested) ? requested : SUPPORTED_PROTOCOLS[0], capabilities: { tools: { listChanged: false } }, serverInfo: { name: BRAND.name, version: '0.1.0' }, instructions: `Tools for ${BRAND.name}, a self-healing browser automation library. Typical flow: run_script, then get_run to see failures and heals, get_heal for the evidence behind one heal, list_heals to review what is cached.` } });
+          send({ id, result: { protocolVersion: SUPPORTED_PROTOCOLS.includes(requested) ? requested : SUPPORTED_PROTOCOLS[0], capabilities: { tools: { listChanged: false } }, serverInfo: { name: BRAND.name, version: '0.1.0' }, instructions: `Tools for ${BRAND.name}, a self-healing browser automation library. To run a script and heal its failing steps yourself: start_run, then wait_for_run in a loop, answering each heal request with answer_heal. To inspect afterwards: get_run for failures and heals, get_heal for the evidence behind one heal, list_heals to review what is cached and move it into the script.` } });
           return;
         }
         case 'ping':
