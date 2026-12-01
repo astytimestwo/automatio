@@ -32,7 +32,7 @@ import { type Expectation, checkExpectation, describeExpectation, hasConditions 
 import { type ExtractSpec, Extractor } from './extract.ts';
 import { Healer } from './heal.ts';
 import type { HealProvider } from './healer/provider.ts';
-import { type ElementBrief, type ProbeInfo, type RiskConfigInPage, onPage } from './inpage.ts';
+import { type ElementBrief, type ProbeInfo, type RiskConfigInPage, onElement, onPage } from './inpage.ts';
 import { InputDispatcher } from './input.ts';
 import { BusyTracker, type ProbeSnapshot, type ProbeState, moreInformative, pollUntil, probeOnce, sleep } from './probe.ts';
 import { GeminiProvider } from './providers/gemini.ts';
@@ -181,8 +181,12 @@ export class Session {
   private waiter: { accept: Set<Signal>; resolve: (signal: Signal) => void } | null = null;
   private navigatedDuringHuman = false;
   private unsubscribeNavigation: (() => void) | null = null;
-  private secretVisible = false;
-  private secretCheck = { at: 0, visible: false };
+  /** Set once a secret was typed into a field that shows its text: from then on every frame is checked. */
+  private secretArmed = false;
+  /** Frames produced before this moment may show a secret. Infinity while one is on screen. */
+  private cleanSince = 0;
+  private framesHeldNoted = false;
+  private secretSheet: { frameUrl: string; styleSheetId: string } | null = null;
   private readonly exitHandler = () => this.finalizeOnExit();
 
   constructor(driver: Driver, input: SelfhealOptions) {
@@ -239,7 +243,7 @@ export class Session {
     const wantFrames = !!this.debuggerClient || (options.trace.enabled && options.trace.maxFrames > 0);
     if (wantFrames) {
       this.screencast = new Screencast(this.cdp, (frame) => this.bus.frame(frame));
-      this.screencast.setGate(() => this.frameAllowed());
+      this.screencast.setGate((capturedAtMs) => this.frameAllowed(capturedAtMs));
       await this.screencast.start(options.debugger.screencast);
     }
 
@@ -424,20 +428,62 @@ export class Session {
     }
   }
 
-  /** While a secret typed into a field that shows its text is on screen, frames are withheld. */
-  private async frameAllowed(): Promise<boolean> {
-    if (!this.secretVisible) return true;
-    const now = Date.now();
-    if (now - this.secretCheck.at < 150) return !this.secretCheck.visible;
-    this.secretCheck.at = now;
+  /**
+   * Decides whether a screencast frame may leave the engine (to the debugger and to
+   * the trace). A frame is forwarded only if it was produced after a moment at which
+   * the page was seen to show no secret in clear text. A cached "clean" result is
+   * never reused across a secret fill: arming resets it.
+   */
+  private async frameAllowed(capturedAtMs: number): Promise<boolean> {
+    if (!this.secretArmed) return true;
+    const checkStarted = Date.now();
+    let dirty = true;
     try {
-      // Password fields hide their own text; only other fields that show a secret force a hold.
       const rects = await this.driver.evaluate(onPage('secretRects'), { values: this.redactor.secrets(), selectors: [], passwords: false });
-      this.secretCheck.visible = rects.length > 0;
+      dirty = rects.length > 0;
     } catch {
-      this.secretCheck.visible = true;
+      dirty = true;
     }
-    return !this.secretCheck.visible;
+    if (dirty) {
+      this.cleanSince = Number.POSITIVE_INFINITY;
+      if (!this.framesHeldNoted) {
+        this.framesHeldNoted = true;
+        this.log('warn', 'The live view is paused: a secret value is visible in a field that shows its text, and it could not be masked on the page.');
+      }
+      return false;
+    }
+    if (this.cleanSince === Number.POSITIVE_INFINITY) this.cleanSince = checkStarted;
+    return capturedAtMs > this.cleanSince;
+  }
+
+  /**
+   * Called before a secret is typed into a field that is not a password field. It
+   * makes the field render its text as bullets by adding a style rule through
+   * DevTools (an inspector stylesheet: no element or attribute of the page changes).
+   * The secret then never appears in the live view, in trace frames or in heal
+   * screenshots. If the rule cannot be applied, frames are withheld instead.
+   */
+  private async maskSecretField(query: ElementQuery): Promise<void> {
+    // From here on no frame is forwarded until the page has been seen clean again.
+    this.secretArmed = true;
+    this.cleanSince = Number.POSITIVE_INFINITY;
+    try {
+      const cdp = this.cdp!;
+      const selector = await query.evaluate(onElement('uniqueCss'), null);
+      const url = this.driver.url();
+      if (!this.secretSheet || this.secretSheet.frameUrl !== url) {
+        await cdp.send('DOM.enable');
+        await cdp.send('CSS.enable');
+        const tree = await cdp.send<{ frameTree: { frame: { id: string } } }>('Page.getFrameTree');
+        const sheet = await cdp.send<{ styleSheetId: string }>('CSS.createStyleSheet', { frameId: tree.frameTree.frame.id });
+        this.secretSheet = { frameUrl: url, styleSheetId: sheet.styleSheetId };
+      }
+      await cdp.send('CSS.addRule', { styleSheetId: this.secretSheet.styleSheetId, ruleText: `${selector} { -webkit-text-security: disc !important; }`, location: { startLine: 0, startColumn: 0, endLine: 0, endColumn: 0 } });
+      if (!(await query.evaluate(onElement('textIsMasked'), null))) throw new Error('the rule did not take effect');
+    } catch (error) {
+      this.secretSheet = null;
+      this.log('warn', `A secret field could not be masked on the page (${String((error as Error).message).split('\n')[0]}); the live view pauses while it is visible.`);
+    }
   }
 
   // ---------------------------------------------------------------- public step API
@@ -701,6 +747,7 @@ export class Session {
     else noHealReason = this.ledger.admitHeal();
 
     this.bus.emit({ type: 'step.failure', index: step.index, failure: first.failure, detectMs, message: first.message, willHeal: noHealReason === null, noHealReason });
+    if (noHealReason === null) this.emitCost();
 
     if (noHealReason === null && this.healer) {
       this.emitTarget(step.index, first.info ? 'target' : 'expected', 'healing', expectedRect, step.intent);
@@ -804,7 +851,11 @@ export class Session {
     return false;
   }
 
+  /** URL of the page whose CAPTCHA a human has already dealt with. The widget usually stays on the page afterwards. */
+  private captchaHandledUrl: string | null = null;
+
   private async captchaPresent(): Promise<boolean> {
+    if (this.captchaHandledUrl !== null && this.captchaHandledUrl === this.driver.url()) return false;
     try {
       const signals = await this.driver.evaluate(onPage('pageSignals'), { risk: this.riskConfig });
       return signals.captcha.present;
@@ -871,7 +922,7 @@ export class Session {
 
       // ---- action
       if (step.spec !== null) {
-        if (step.secret && step.spec.kind === 'fill' && info.inputType !== 'password') this.secretVisible = true;
+        if (step.secret && step.spec.kind === 'fill' && info.inputType !== 'password') await this.maskSecretField(query);
         this.emitTarget(step.index, 'target', 'acting', info.rect, label);
         const actionMs = Math.max(500, Math.min(this.options.timeouts.actionMs, step.deadline - Date.now()));
         try {
@@ -1049,6 +1100,8 @@ export class Session {
       throw new AbortError();
     }
     this.setState('running', step.index);
+    // The human has seen this page's CAPTCHA; do not stop at every following step on the same page.
+    if (decision.reason === 'captcha') this.captchaHandledUrl = this.driver.url();
     if (signal === 'skip') return 'skip';
     // Hand Back: re-read the page. If the human already did the step, its post-condition holds.
     if (decision.reason !== 'captcha' && hasConditions(step.options.expect)) {

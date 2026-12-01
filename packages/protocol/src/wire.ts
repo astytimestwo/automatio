@@ -79,6 +79,8 @@ export const ChaosAggregate = z.object({
   coldCostPerRunUsd: z.number(),
   coldCostPerHealedRunUsd: z.number().nullable(),
   warmLlmCalls: z.number().int(),
+  /** Warm-run calls in scenarios whose cold run passed. This is the number that should be zero. */
+  warmLlmCallsAfterPass: z.number().int(),
   warmCostUsd: z.number(),
   warmSuccesses: z.number().int(),
 });

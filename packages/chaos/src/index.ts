@@ -7,3 +7,4 @@ export { judge, inspectTruth, outputCorrect, meetsExpectation, percentile } from
 export type { Verdict } from './scoring.ts';
 export { runSuite, aggregate, scoreboardMarkdown } from './runner.ts';
 export type { SuiteOptions } from './runner.ts';
+export { createChaosHook } from './hook.ts';

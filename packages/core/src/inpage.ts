@@ -561,6 +561,24 @@ export function pageLib() {
       return domPath(el);
     },
 
+    /** A CSS selector that matches exactly this element in the current document, by position. */
+    uniqueCss(el: Element, _arg: null): string {
+      const parts: string[] = [];
+      for (let node: Element | null = el; node && node !== document.documentElement; node = node.parentElement) {
+        const parent: Element | null = node.parentElement;
+        if (!parent) break;
+        const twins = Array.from(parent.children).filter((sibling) => sibling.tagName === node!.tagName);
+        parts.unshift(`${node.tagName.toLowerCase()}:nth-of-type(${twins.indexOf(node) + 1})`);
+      }
+      return `html > ${parts.join(' > ')}`;
+    },
+
+    /** True when the element renders its text as bullets. */
+    textIsMasked(el: Element, _arg: null): boolean {
+      const security = (getComputedStyle(el) as CSSStyleDeclaration & { webkitTextSecurity?: string }).webkitTextSecurity;
+      return (el.getAttribute('type') ?? '').toLowerCase() === 'password' || (security !== undefined && security !== '' && security !== 'none');
+    },
+
     paths(elements: Element[], _arg: null): string[] {
       return elements.map(domPath);
     },
@@ -699,7 +717,10 @@ export function pageLib() {
       for (const field of Array.from(document.querySelectorAll('input, textarea'))) {
         const value = (field as HTMLInputElement).value ?? '';
         const type = (field.getAttribute('type') ?? '').toLowerCase();
-        if (type === 'password') {
+        // A field that renders its text as bullets hides it as well as a password field does.
+        const security = (getComputedStyle(field) as CSSStyleDeclaration & { webkitTextSecurity?: string }).webkitTextSecurity;
+        const selfMasking = type === 'password' || (security !== undefined && security !== '' && security !== 'none');
+        if (selfMasking) {
           if (value !== '' && arg.passwords !== false) push(field);
         } else if (value !== '' && arg.values.some((secret) => secret !== '' && value.includes(secret))) push(field);
       }

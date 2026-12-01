@@ -642,7 +642,7 @@ export class Healer {
         // When the answer also names a target and the existing selector matches
         // nothing at all, there is nothing to retry and no reason to wait for it.
         const worthRetrying = answer.target_ref === null || (await job.existingMatches());
-        this.stage(job.index, healId, 'validate', 'start', null, 'retrying the existing selector');
+        this.stage(job.index, healId, 'retry', 'start', null, 'the existing selector, now that the blocker is gone');
         const again: AttemptOutcome = worthRetrying
           ? await job.retryExisting()
           : { ok: false, failure: 'not-found', message: 'the existing selector matches nothing', info: null, cover: null, matches: [], acted: false, candidate: null, handlerFired: false, checks: [] };
@@ -650,13 +650,14 @@ export class Healer {
           checks.push({ name: 'existing selector works after dismissal', ok: true });
           if (pendingHandler) this.rememberHandler(job, pendingHandler, callCost);
           cache.flush();
-          this.stage(job.index, healId, 'validate', 'ok');
+          this.stage(job.index, healId, 'retry', 'ok', null, 'the existing selector works');
           this.stage(job.index, healId, 'cache', 'ok', null, pendingHandler ? 'blocker handler saved' : 'nothing to save');
           finishAttempt('unblocked', reason || 'the blocker was dismissed');
           return { success: again, locator: null, llmCalls, costUsd, log, final: 'unblocked' };
         }
-        checks.push({ name: 'existing selector works after dismissal', ok: false, detail: `${again.failure}: ${again.message}` });
-        this.stage(job.index, healId, 'validate', 'fail', null, `${again.failure}: ${again.message}`);
+        // Not a failure of the heal: the selector was broken as well as blocked.
+        this.stage(job.index, healId, 'retry', 'ok', null, `the existing selector still fails (${again.failure}); continuing with the element the model pointed at`);
+        if (again.acted || answer.target_ref === null) checks.push({ name: 'existing selector works after dismissal', ok: false, detail: `${again.failure}: ${again.message}` });
         failure = again.failure;
         failureDetail = again.message;
         cover = again.cover;

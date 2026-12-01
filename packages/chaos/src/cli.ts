@@ -80,7 +80,7 @@ async function main(): Promise<void> {
       console.log('');
       for (const item of board.aggregates) {
         console.log(
-          `${item.seedGroup.padEnd(8)} success ${item.successes}/${item.scenarios}  false heals ${item.falseHeals}  recovery p50 ${item.recoveryP50Ms ?? '–'} ms p95 ${item.recoveryP95Ms ?? '–'} ms  cold ${item.coldLlmCalls} calls ${formatUsd(item.coldCostUsd)}  warm ${item.warmLlmCalls} calls ${formatUsd(item.warmCostUsd)}`,
+          `${item.seedGroup.padEnd(8)} success ${item.successes}/${item.scenarios}  false heals ${item.falseHeals}  recovery p50 ${item.recoveryP50Ms ?? '–'} ms p95 ${item.recoveryP95Ms ?? '–'} ms  cold ${item.coldLlmCalls} calls ${formatUsd(item.coldCostUsd)}  warm ${item.warmLlmCallsAfterPass} calls after a pass (${item.warmLlmCalls} in all) ${formatUsd(item.warmCostUsd)}`,
         );
       }
       console.log(`\n${board.measured ? 'Scoreboard' : 'NOT MEASURED (test adapter). Files'} written to ${outDir}`);

@@ -79,7 +79,7 @@ export const HealOutcome = z.enum([
 ]);
 export type HealOutcome = z.infer<typeof HealOutcome>;
 
-export const HealStage = z.enum(['capture', 'model', 'dismiss', 'reveal', 'locate', 'validate', 'cache']);
+export const HealStage = z.enum(['capture', 'model', 'dismiss', 'reveal', 'retry', 'locate', 'validate', 'cache']);
 export type HealStage = z.infer<typeof HealStage>;
 
 export const GateReason = z.enum(['author', 'name-pattern', 'payment-form', 'captcha']);

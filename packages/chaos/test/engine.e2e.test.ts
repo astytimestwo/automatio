@@ -292,3 +292,40 @@ test('the raw page stays usable next to the wrapper', async () => {
     await portal.stop();
   }
 });
+
+test('a secret typed into a plain text field is rendered as bullets, without changing the DOM', async () => {
+  const context = await browser.newContext({ viewport: { width: 1024, height: 640 } });
+  const portal = await startPortal();
+  const dir = mkdtempSync(join(tmpdir(), 'e2e-'));
+  try {
+    const page = await context.newPage();
+    const frames: number[] = [];
+    const h = await selfheal(page, { workflow: 'secret', cache: { dir: join(dir, 'cache') }, trace: { dir: join(dir, 'traces'), frameIntervalMs: 0 }, reporter: 'none', risk: { unattended: 'proceed' }, onEvent: () => undefined });
+    await signIn(h, portal.url, credentials);
+    await h.goto(`${portal.url}/settings`);
+    const before = await page.evaluate(() => ({ html: document.querySelector('#vat')!.outerHTML, styles: document.querySelectorAll('style').length, sheets: document.styleSheets.length }));
+    await h.fill('Card number field', '#vat', '4242 4242 4242 4242', { secret: true });
+    const after = await page.evaluate(() => {
+      const field = document.querySelector('#vat') as HTMLInputElement;
+      return { html: field.outerHTML, styles: document.querySelectorAll('style').length, sheets: document.styleSheets.length, security: (getComputedStyle(field) as any).webkitTextSecurity, value: field.value, other: (getComputedStyle(document.querySelector('#company')!) as any).webkitTextSecurity };
+    });
+    assert.equal(after.value, '4242 4242 4242 4242', 'the value itself is untouched');
+    assert.equal(after.security, 'disc', 'the field shows bullets');
+    assert.equal(after.other, 'none', 'only that field is affected');
+    assert.equal(after.html, before.html, 'no attribute was added to the field');
+    assert.equal(after.styles, before.styles, 'no <style> element was added');
+    assert.equal(after.sheets, before.sheets, 'the page cannot see an extra stylesheet');
+    await page.waitForTimeout(300);
+    await h.done();
+    void frames;
+    // Frames kept flowing: the trace has frames from after the secret was typed.
+    const traceDir = join(dir, 'traces', readdirSync(join(dir, 'traces')).find((name) => name.includes('secret'))!);
+    const events = readFileSync(join(traceDir, 'events.jsonl'), 'utf8').split('\n').filter(Boolean).map((line) => JSON.parse(line));
+    const fillDone = events.find((event) => event.type === 'step.finished' && event.key === 'card-number-field');
+    assert.ok(events.some((event) => event.type === 'frame' && event.ts > fillDone.ts), 'frames continue after the secret fill');
+    assert.ok(!JSON.stringify(events).includes('4242 4242'));
+  } finally {
+    await context.close();
+    await portal.stop();
+  }
+});

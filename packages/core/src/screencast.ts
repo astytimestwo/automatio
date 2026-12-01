@@ -24,7 +24,7 @@ export class Screencast {
   private held = 0;
   private count = 0;
   /** Decides per frame whether it may be shown. Async, because it may need to ask the page. */
-  private gate: (() => Promise<boolean>) | null = null;
+  private gate: ((capturedAtMs: number) => Promise<boolean>) | null = null;
   private readonly handler = (event: any) => void this.handle(event);
 
   constructor(session: CdpSession, onFrame: (frame: { frame: number; ts: number; meta: FrameMeta; jpeg: Uint8Array }) => void) {
@@ -32,7 +32,7 @@ export class Screencast {
     this.onFrame = onFrame;
   }
 
-  setGate(gate: (() => Promise<boolean>) | null): void {
+  setGate(gate: ((capturedAtMs: number) => Promise<boolean>) | null): void {
     this.gate = gate;
   }
 
@@ -72,7 +72,9 @@ export class Screencast {
     if (this.gate) {
       let allowed = false;
       try {
-        allowed = await this.gate();
+        // CDP reports when the frame was produced, in seconds since the epoch.
+        const captured = Number(event.metadata?.timestamp ?? 0) * 1000;
+        allowed = await this.gate(captured > 0 ? captured : Date.now());
       } catch {
         allowed = false;
       }

@@ -131,6 +131,8 @@ export function aggregate(rows: ChaosRow[], group: 'dev' | 'held-out' | 'all'): 
     coldCostPerRunUsd: selected.length === 0 ? 0 : Math.round((coldCost / selected.length) * 1e7) / 1e7,
     coldCostPerHealedRunUsd: healedRuns.length === 0 ? null : Math.round((healedRuns.reduce((sum, row) => sum + row.cold!.costUsd, 0) / healedRuns.length) * 1e7) / 1e7,
     warmLlmCalls: warm.reduce((sum, row) => sum + row.warm!.llmCalls, 0),
+    // A scenario that fails cleanly has nothing to cache, so its warm run asks the model again.
+    warmLlmCallsAfterPass: warm.filter((row) => row.cold!.status === 'pass').reduce((sum, row) => sum + row.warm!.llmCalls, 0),
     warmCostUsd: Math.round(warm.reduce((sum, row) => sum + row.warm!.costUsd, 0) * 1e7) / 1e7,
     warmSuccesses: warm.filter((row) => meetsExpectation(scenarioOf(row), row.warm!.status as never)).length,
   };
@@ -223,14 +225,14 @@ export function scoreboardMarkdown(scoreboard: Scoreboard): string {
   }
   lines.push(`Model: \`${scoreboard.model}\` (${scoreboard.provider})${scoreboard.prices ? ` at $${scoreboard.prices.inputPerMTok} input / $${scoreboard.prices.outputPerMTok} output per 1M tokens (${scoreboard.prices.source}, read ${scoreboard.prices.asOf})` : ''}  `);
   lines.push(`Run: ${scoreboard.startedAt}${scoreboard.finishedAt ? ` to ${scoreboard.finishedAt}` : ' (in progress)'} on ${scoreboard.machine}`, '');
-  lines.push('| Seeds | Scenarios | Healing success | False heals | Recovery p50 | Recovery p95 | Detection p50 | Detection p95 | Cold LLM calls | Cold cost per run | Cold cost per healed run | Warm LLM calls | Warm cost |');
-  lines.push('|---|---|---|---|---|---|---|---|---|---|---|---|---|');
+  lines.push('| Seeds | Scenarios | Healing success | False heals | Recovery p50 | Recovery p95 | Detection p50 | Detection p95 | Cold LLM calls | Cold cost per run | Cold cost per healed run | Warm LLM calls after a pass | Warm LLM calls, all | Warm cost |');
+  lines.push('|---|---|---|---|---|---|---|---|---|---|---|---|---|---|');
   for (const item of scoreboard.aggregates) {
     lines.push(
-      `| ${item.seedGroup} | ${item.scenarios} | ${item.successes}/${item.scenarios} (${pct(item.successRate)}) | ${item.falseHeals} (${pct(item.falseHealRate)}) | ${ms(item.recoveryP50Ms)} | ${ms(item.recoveryP95Ms)} | ${ms(item.detectP50Ms)} | ${ms(item.detectP95Ms)} | ${item.coldLlmCalls} | ${formatUsd(item.coldCostPerRunUsd)} | ${item.coldCostPerHealedRunUsd === null ? '–' : formatUsd(item.coldCostPerHealedRunUsd)} | ${item.warmLlmCalls} | ${formatUsd(item.warmCostUsd)} |`,
+      `| ${item.seedGroup} | ${item.scenarios} | ${item.successes}/${item.scenarios} (${pct(item.successRate)}) | ${item.falseHeals} (${pct(item.falseHealRate)}) | ${ms(item.recoveryP50Ms)} | ${ms(item.recoveryP95Ms)} | ${ms(item.detectP50Ms)} | ${ms(item.detectP95Ms)} | ${item.coldLlmCalls} | ${formatUsd(item.coldCostPerRunUsd)} | ${item.coldCostPerHealedRunUsd === null ? '–' : formatUsd(item.coldCostPerHealedRunUsd)} | ${item.warmLlmCallsAfterPass} | ${item.warmLlmCalls} | ${formatUsd(item.warmCostUsd)} |`,
     );
   }
-  lines.push('', 'Recovery is measured from "failure detected" to "step completed". Detection (step start to failure classified) is shown separately. Negative controls count as successes when they fail cleanly.', '');
+  lines.push('', 'Recovery is measured from "failure detected" to "step completed". Detection (step start to failure classified) is shown separately. Negative controls count as successes when they fail cleanly. A scenario that fails cleanly has nothing to cache, so its warm run calls the model again; "warm LLM calls after a pass" counts only scenarios whose cold run passed, and that is the number expected to be zero.', '');
   for (const group of ['dev', 'held-out'] as const) {
     const rows = scoreboard.rows.filter((row) => row.seedGroup === group);
     if (rows.length === 0) continue;
