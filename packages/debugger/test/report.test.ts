@@ -66,4 +66,16 @@ test('text from the page cannot end the report’s script or title, files outsid
   assert.deepEqual([started.script, started.cacheFile, started.traceDir], ['src/flow.ts', '.selfheal/w.json', '.selfheal/traces/t1']);
   assert.equal((data.events.find((event) => event.type === 'log') as { message: string }).message, 'saved to ~/downloads/x.pdf');
   assert.throws(() => buildReport({ traceDir: project }), /is not a trace directory/);
+
+  // A script and a cache that live somewhere else entirely still do not show where.
+  const elsewhere = mkdtempSync(join(tmpdir(), 'elsewhere-'));
+  writeFileSync(join(elsewhere, 'w.json'), JSON.stringify({ version: 1, workflow: 'w', steps: {}, handlers: [] }));
+  const moved = events.map((event) => ((event as { type: string }).type === 'run.started' ? { ...event, script: '/opt/ci/work/jobs/flow.ts', cacheFile: join(elsewhere, 'w.json') } : event));
+  writeFileSync(join(trace, 'events.jsonl'), [...moved, mark('cache', { change: 'healed', key: 'k', locator: null, file: join(elsewhere, 'w.json') })].map((event) => JSON.stringify(event)).join('\n'));
+  const far = buildReport({ traceDir: trace });
+  assert.ok(!far.html.includes('/opt/ci') && !far.html.includes(elsewhere) && !far.html.includes(project));
+  const farStart = far.data.events.find((event) => event.type === 'run.started') as { script: string; cacheFile: string };
+  assert.equal(farStart.script, 'jobs/flow.ts');
+  assert.equal(far.data.cache?.file, farStart.cacheFile);
+  assert.equal((far.data.events.find((event) => event.type === 'cache') as { file: string }).file, farStart.cacheFile);
 });

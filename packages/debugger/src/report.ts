@@ -76,7 +76,17 @@ function shortenPaths(events: EngineEvent[], roots: Array<{ prefix: string; labe
     if (value !== null && typeof value === 'object') return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, walk(item)]));
     return value;
   };
-  return events.map((event) => walk(event) as EngineEvent);
+  // The fields that are paths by definition never keep a full absolute path, wherever it points.
+  const tail = (path: string): string => (/^(\/|[A-Za-z]:[\\/])/.test(path) ? path.split(/[\\/]/).filter(Boolean).slice(-2).join('/') : path);
+  return events.map((event) => {
+    const out = walk(event) as EngineEvent;
+    if (out.type === 'run.started') {
+      if (out.script) out.script = tail(out.script);
+      if (out.traceDir) out.traceDir = tail(out.traceDir);
+      if (out.cacheFile) out.cacheFile = tail(out.cacheFile);
+    } else if (out.type === 'cache') out.file = tail(out.file);
+    return out;
+  });
 }
 
 const escapeHtml = (text: string): string => text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -94,7 +104,7 @@ export function buildReport(options: ReportOptions): { html: string; data: Repor
   const cacheFile = started?.type === 'run.started' ? started.cacheFile : null;
   // The project is where the cache directory sits; its path says nothing a reader needs.
   const project = cacheFile ? dirname(dirname(cacheFile)) : null;
-  const roots = [...(project ? [{ prefix: project + sep, label: '' }] : []), { prefix: homedir() + sep, label: `~${sep}` }];
+  const roots = [...(project ? [{ prefix: project + sep, label: '' }] : []), { prefix: process.cwd() + sep, label: '' }, { prefix: homedir() + sep, label: `~${sep}` }];
 
   const total = raw.filter((event) => event.type === 'frame' && event.file).length;
   const keep = chooseFrames(raw, Math.max(1, options.maxFrames ?? 200));
@@ -128,13 +138,17 @@ export function buildReport(options: ReportOptions): { html: string; data: Repor
   if (cacheFile && existsSync(cacheFile)) {
     try {
       const parsed = CacheFile.safeParse(JSON.parse(readFileSync(cacheFile, 'utf8')));
-      if (parsed.success) cache = { file: project ? cacheFile.slice(project.length + 1) : basename(cacheFile), data: parsed.data };
+      if (parsed.success) cache = { file: cacheFile, data: parsed.data };
     } catch {
       // The report goes out without the cache.
     }
   }
 
-  const data: ReportData = { version: REPORT_DATA_VERSION, id: basename(dir), generatedAt: new Date().toISOString(), events: shortenPaths(events, roots), images, texts, frames: { kept: Object.keys(images).filter((path) => path.startsWith('frames/')).length, total }, cache };
+  const shortened = shortenPaths(events, roots);
+  // The cache is listed under the same name the events use for it.
+  const shownStart = shortened.find((event) => event.type === 'run.started');
+  if (cache && shownStart?.type === 'run.started' && shownStart.cacheFile) cache.file = shownStart.cacheFile;
+  const data: ReportData = { version: REPORT_DATA_VERSION, id: basename(dir), generatedAt: new Date().toISOString(), events: shortened, images, texts, frames: { kept: Object.keys(images).filter((path) => path.startsWith('frames/')).length, total }, cache };
   const finished = raw.find((event) => event.type === 'run.finished');
   const workflow = started?.type === 'run.started' ? started.workflow : basename(dir);
   const status = finished?.type === 'run.finished' ? finished.status : 'unfinished';

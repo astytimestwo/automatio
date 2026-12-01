@@ -9,11 +9,14 @@ const ICON: Record<string, string> = { passed: '✓', healed: '✚', failed: '�
  */
 export function lineReporter(write: (line: string) => void = (line) => void process.stderr.write(`${line}\n`)): EventConsumer {
   const intents = new Map<number, { intent: string; action: string }>();
+  // False when the healer reports no token usage: a cost of $0 would then be a guess, not a measurement.
+  let costReported = true;
   return {
     name: 'line-reporter',
     onEvent(event: EngineEvent) {
       switch (event.type) {
         case 'run.started': {
+          costReported = event.healing.costReported !== false;
           const healing = event.healing.enabled ? `healing on (${event.healing.model})` : `healing off: ${event.healing.reason ?? 'disabled'}`;
           write(`▶ ${event.workflow} · ${healing}`);
           break;
@@ -26,7 +29,7 @@ export function lineReporter(write: (line: string) => void = (line) => void proc
           break;
         case 'heal.finished': {
           const what = event.locator ? ` → ${describeLocator(event.locator)}` : '';
-          write(`    heal #${event.attempt}: ${event.outcome}${what} · ${formatDuration(event.modelMs)} model · ${formatUsd(event.costUsd)} · ${event.reason}`);
+          write(`    heal #${event.attempt}: ${event.outcome}${what} · ${formatDuration(event.modelMs)} model · ${costReported ? formatUsd(event.costUsd) : 'cost not reported'} · ${event.reason}`);
           break;
         }
         case 'gate':

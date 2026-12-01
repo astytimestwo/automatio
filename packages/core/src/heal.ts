@@ -672,7 +672,7 @@ export class Healer {
         previous = null;
         continue;
       }
-      this.stage(job.index, healId, 'model', 'ok', modelMs, `${usage.inputTokens} in, ${usage.outputTokens + usage.thoughtTokens} out`);
+      this.stage(job.index, healId, 'model', 'ok', modelMs, this.deps.provider.costReporting === 'none' ? 'tokens not reported' : `${usage.inputTokens} in, ${usage.outputTokens + usage.thoughtTokens} out`);
       const answer = call.result.answer as TargetAnswer;
       reason = clipText(redactor.scrub(answer.reason), 300);
       confidence = answer.confidence;
@@ -972,7 +972,7 @@ export class Healer {
         finishAttempt('error', call.error ?? 'the model call failed');
         continue;
       }
-      this.stage(job.index, healId, 'model', 'ok', modelMs, `${usage.inputTokens} in, ${usage.outputTokens + usage.thoughtTokens} out`);
+      this.stage(job.index, healId, 'model', 'ok', modelMs, this.deps.provider.costReporting === 'none' ? 'tokens not reported' : `${usage.inputTokens} in, ${usage.outputTokens + usage.thoughtTokens} out`);
       const answer = call.result.answer as ExtractAnswer;
       reason = clipText(redactor.scrub(answer.reason), 300);
       confidence = answer.confidence;

@@ -269,7 +269,7 @@ export class Session {
       this.healUnavailable = picked.reason;
     }
     if (this.provider?.costReporting === 'none') {
-      this.log('warn', `The provider "${this.provider.name}" does not report token usage: costs are shown as $0 and the spend cap cannot apply. The limit of ${options.budget.maxHealsPerRun} heals per run still does.`);
+      this.log('warn', `The provider "${this.provider.name}" does not report token usage: the cost of its heals is not known and the spend cap cannot apply. The limit of ${options.budget.maxHealsPerRun} heals per run still does.`);
     }
     if (this.provider && !isTestProvider(this.provider.name) && this.provider.costReporting !== 'none') {
       try {

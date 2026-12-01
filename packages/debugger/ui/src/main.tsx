@@ -325,7 +325,7 @@ function App() {
         <footer class={`summary summary-${run.finished.status}`} aria-live="polite">
           <span class="summary-line">{run.finished.summary}</span>
           <span class="summary-meta mono">
-            {steps.length} steps · {run.cost.llmCalls} model {run.cost.llmCalls === 1 ? 'call' : 'calls'} · {run.cost.inputTokens + run.cost.outputTokens} tokens · total {formatDuration(run.finished.durationMs)}
+            {steps.length} steps · {run.cost.llmCalls} model {run.cost.llmCalls === 1 ? 'call' : 'calls'} · {run.healing?.costReported === false && run.cost.llmCalls > 0 ? 'tokens not reported' : `${run.cost.inputTokens + run.cost.outputTokens} tokens`} · total {formatDuration(run.finished.durationMs)}
           </span>
           {run.finished.error && <span class="summary-error">{run.finished.error}</span>}
         </footer>
