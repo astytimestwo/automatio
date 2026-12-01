@@ -297,9 +297,24 @@ function HealTab({ step, trace, connection, costReported }: { step: StepView | u
       </div>
     );
   }
+  const done = step.status === 'healed' ? step.heals.find((heal) => heal.outcome === 'healed' && heal.locator) : undefined;
   return (
     <div class="heals">
-      <h3 class="pane-title">{step.intent}</h3>
+      {done && (
+        <section class="mend" aria-label="Heal result">
+          <div class="mend-label">Healed</div>
+          <div class="mend-figure">{step.recoveryMs !== null ? formatDuration(step.recoveryMs) : '—'}</div>
+          <div class="mend-step">{step.intent}</div>
+          <div class="mend-seam">
+            <code class="mend-old">{done.authored ?? step.selector ?? ''}</code>
+            <code class="mend-new">{describeLocator(done.locator!)}</code>
+          </div>
+          <div class="mend-meta">
+            {done.model ?? 'model'} · {step.heals.length === 1 ? '1 attempt' : `${step.heals.length} attempts`} · cached for the next run
+          </div>
+        </section>
+      )}
+      <h3 class="pane-title">{done ? 'How it was healed' : step.intent}</h3>
       {step.heals.map((heal) => (
         <HealAttempt key={heal.healId} heal={heal} step={step} trace={trace} connection={connection} costReported={costReported} />
       ))}

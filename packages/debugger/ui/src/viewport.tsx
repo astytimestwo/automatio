@@ -169,7 +169,16 @@ export function Viewport({ state, connection }: { state: AppState; connection: C
           </div>
         </div>
       )}
-      <div class="frame" ref={frameRef}>
+      <div class="view-head pane-head">
+        <span class="view-url mono" title={run.url ?? ''}>{run.url ? run.url.replace(/^https?:\/\//, '') : 'No page yet'}</span>
+        {state.frameMeta && (
+          <span class="pane-count mono">
+            {state.frameMeta.deviceWidth} × {state.frameMeta.deviceHeight}
+          </span>
+        )}
+      </div>
+      <div class="page-stage">
+      <div class="frame" ref={frameRef} style={{ '--ratio': String((state.frameMeta?.deviceWidth ?? 1280) / (state.frameMeta?.deviceHeight ?? 720)) }}>
         <canvas
           ref={canvasRef}
           tabIndex={human ? 0 : -1}
@@ -215,6 +224,7 @@ export function Viewport({ state, connection }: { state: AppState; connection: C
             )}
           </div>
         )}
+      </div>
       </div>
       {state.replay && <Scrubber state={state} connection={connection} />}
     </section>

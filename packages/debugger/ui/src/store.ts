@@ -89,6 +89,8 @@ export interface RunView {
   finished: { status: 'passed' | 'failed' | 'aborted'; summary: string; durationMs: number; error: string | null; healMs: number; cacheWrites: number } | null;
   traceDir: string | null;
   cacheFile: string | null;
+  /** Address of the automated page when the latest step started. */
+  url: string | null;
   logs: Array<{ level: 'info' | 'warn' | 'error'; message: string; ts: number; index: number | null }>;
 }
 
@@ -109,6 +111,7 @@ export function emptyRun(): RunView {
     cacheChanges: [],
     startedAt: null,
     lastTs: 0,
+    url: null,
     finished: null,
     traceDir: null,
     cacheFile: null,
@@ -130,6 +133,7 @@ export function applyEvent(run: RunView, event: EngineEvent): RunView {
       break;
     }
     case 'step.started':
+      if (event.url && event.url !== 'about:blank') run.url = event.url;
       run.steps[event.index] = {
         index: event.index,
         key: event.key,
