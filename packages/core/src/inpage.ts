@@ -141,6 +141,18 @@ export function pageLib() {
     return text === '' ? null : clip(text, max);
   };
 
+  /**
+   * Visible text of an element. `innerText` leaves out hidden descendants, which is
+   * wanted, but it also applies CSS text-transform, which is not: a locator has to
+   * match what is in the document, not how it is styled.
+   */
+  function visibleText(el: Element): string {
+    const rendered = norm((el as HTMLElement).innerText ?? el.textContent);
+    const source = norm(el.textContent);
+    if (rendered !== source && rendered.toLowerCase() === source.toLowerCase()) return source;
+    return rendered === '' ? source : rendered;
+  }
+
   function implicitRole(el: Element): string | null {
     const tag = el.tagName.toLowerCase();
     switch (tag) {
@@ -262,7 +274,7 @@ export function pageLib() {
     const role = roleOf(el);
     const nameFromContent = ['button', 'link', 'heading', 'option', 'menuitem', 'menuitemcheckbox', 'menuitemradio', 'tab', 'checkbox', 'radio', 'switch', 'cell', 'columnheader', 'rowheader', 'treeitem', 'tooltip'];
     if (role && nameFromContent.includes(role)) {
-      const text = norm((el as HTMLElement).innerText ?? el.textContent);
+      const text = visibleText(el);
       if (text) return clip(text, 120);
       const image = el.querySelector('img[alt], svg[aria-label]');
       const alt = norm(image?.getAttribute('alt') ?? image?.getAttribute('aria-label'));
@@ -382,7 +394,7 @@ export function pageLib() {
       role: roleOf(el),
       name: accName(el),
       // Never the value of a form field: it may be a secret.
-      text: isField ? null : orNull((el as HTMLElement).innerText ?? el.textContent, 80),
+      text: isField ? null : orNull(visibleText(el), 80),
       attrs: stableAttrs(el),
       column: columnHeader(el),
     };
@@ -393,7 +405,7 @@ export function pageLib() {
       tag: el.tagName.toLowerCase(),
       role: roleOf(el),
       name: accName(el) ?? orNull(el.getAttribute('aria-label')),
-      text: orNull((el as HTMLElement).innerText ?? el.textContent, 80),
+      text: orNull(visibleText(el), 80),
       rect: rectOf(el),
       path: domPath(el),
       position: getComputedStyle(el).position,
@@ -538,7 +550,7 @@ export function pageLib() {
 
     /** Visible text of each match, for text post-conditions. */
     texts(elements: Element[], arg: { limit: number; max: number }): string[] {
-      return elements.slice(0, arg.limit).map((el) => norm((el as HTMLElement).innerText ?? el.textContent).slice(0, arg.max));
+      return elements.slice(0, arg.limit).map((el) => visibleText(el).slice(0, arg.max));
     },
 
     briefAll(elements: Element[], arg: { limit: number }): ElementBrief[] {
@@ -588,7 +600,7 @@ export function pageLib() {
         inputType: tag === 'input' ? (el.getAttribute('type') ?? 'text').toLowerCase() : null,
         role: roleOf(el),
         name: accName(el),
-        text: isField ? null : orNull((el as HTMLElement).innerText ?? el.textContent, 120),
+        text: isField ? null : orNull(visibleText(el), 120),
         id: el.getAttribute('id') || null,
         nameAttr: el.getAttribute('name') || null,
         placeholder: el.getAttribute('placeholder') || null,
@@ -666,7 +678,7 @@ export function pageLib() {
         let value: string;
         if (arg.attr) value = el.getAttribute(arg.attr) ?? '';
         else if (typeof (el as HTMLInputElement).value === 'string' && ['input', 'textarea', 'select'].includes(el.tagName.toLowerCase())) value = (el as HTMLInputElement).value;
-        else value = norm((el as HTMLElement).innerText ?? el.textContent);
+        else value = visibleText(el);
         out.push({ row, value, column: columnHeader(el), path: domPath(el) });
       }
       return out;

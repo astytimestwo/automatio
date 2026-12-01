@@ -357,7 +357,8 @@ export function buildTree(raw: RawSnapshot, options: TreeOptions): PageTree {
 
     // A clickable element the browser gave no role (a <div> with a click handler).
     // It counts as a control only if nothing interactive is inside it; that is decided after the children.
-    const maybeClickable = kind === null && node.clickable && hasSize;
+    // A <label> forwards clicks to its control; listing it would only duplicate the control.
+    const maybeClickable = kind === null && node.clickable && hasSize && node.tag !== 'label';
 
     const emitsLine = kind !== null;
     if (kind === 'control' && name === null) {
@@ -401,7 +402,7 @@ export function buildTree(raw: RawSnapshot, options: TreeOptions): PageTree {
     }
 
     // Text directly inside this element, unless an emitted ancestor's name already says it.
-    const showText = text !== '' && !(nameForChildren && clean(nameForChildren).includes(text));
+    const showText = text !== '' && !(nameForChildren && clean(nameForChildren).toLowerCase().includes(text.toLowerCase()));
 
     if (maybeClickable && !children.some((child) => containsControl(child))) {
       const label = clip(deepText(node, { left: 120 }), 100);
@@ -556,15 +557,21 @@ function containsControl(node: TreeNode): boolean {
 
 /**
  * In extract mode every generic container became an `item`. Keep only those that
- * are useful to point at: a container whose siblings look like it (a repeated card)
- * or that groups several children. Single-child wrappers are flattened away.
+ * can be "one item of a list": a container with at least one sibling container of
+ * the same tag. Everything else is a layout wrapper and is flattened away.
  */
 function pruneItemWrappers(nodes: TreeNode[]): void {
   const flatten = (list: TreeNode[], parent: TreeNode | null): TreeNode[] => {
+    for (const node of list) node.children = flatten(node.children, node);
+    // Two containers are "the same kind of thing" when they have the same tag, start
+    // with the same kind of child and hold about the same number of children.
+    const alike = (a: TreeNode, b: TreeNode) => a.tag === b.tag && Math.abs(a.children.length - b.children.length) <= 1 && (a.children[0]?.role ?? a.children[0]?.kind) === (b.children[0]?.role ?? b.children[0]?.kind);
+    const items = list.filter((node) => node.kind === 'item');
+    const repeats = new Set(items.filter((node) => items.some((other) => other !== node && alike(node, other))));
     const out: TreeNode[] = [];
     for (const node of list) {
-      node.children = flatten(node.children, node);
-      if (node.kind === 'item' && node.children.length <= 1) {
+      const repeated = repeats.has(node) && node.children.length >= 2;
+      if (node.kind === 'item' && !repeated) {
         for (const child of node.children) {
           child.parent = parent;
           bumpDepth(child, -1);
@@ -594,7 +601,8 @@ function foldRepeats(nodes: TreeNode[], keep: number, eligible: (node: TreeNode)
     let runShape = '';
     for (const node of list) {
       const nodeShape = shape(node);
-      const repeating = nodeShape === runShape && node.children.length > 0 && eligible(node);
+      const rowLike = node.kind === 'item' || node.role === 'row' || node.role === 'listitem' || node.role === 'article';
+      const repeating = rowLike && nodeShape === runShape && node.children.length > 0 && eligible(node);
       if (repeating) run += 1;
       else {
         run = 1;

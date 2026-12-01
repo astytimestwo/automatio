@@ -62,8 +62,12 @@ export interface HealJob {
   expectedRect: Rect | null;
   /** The step's post-conditions in words, for feedback to the model. */
   expectation: string[];
+  /** The URL the step expects to reach, when it has such a post-condition. */
+  expectUrl: string | RegExp | null;
   /** Tries what was already known (cached heal, authored selector) again. Used after a blocker is dismissed. */
   retryExisting(): Promise<AttemptOutcome>;
+  /** One look, without waiting: does anything the step already knew match an element right now? */
+  existingMatches(): Promise<boolean>;
   /** Tries a new locator through the engine's normal path: probe, risk gate, action, post-condition. */
   tryLocator(locator: LocatorDescriptor, reveal: LocatorDescriptor[]): Promise<AttemptOutcome>;
   seed: { action: ActionKind; intent: string; authored: AuthoredTarget | null };
@@ -143,7 +147,17 @@ export class Healer {
     return isTestProvider(this.deps.provider.name);
   }
 
+  private readonly stageStarted = new Map<string, number>();
+
+  /** Announces a heal stage. The duration is measured from the matching `start`. */
   private stage(index: number, healId: string, stage: HealStage, status: 'start' | 'ok' | 'fail', ms: number | null = null, detail: string | null = null): void {
+    const key = `${healId}:${stage}`;
+    if (status === 'start') this.stageStarted.set(key, performance.now());
+    else if (ms === null) {
+      const started = this.stageStarted.get(key);
+      if (started !== undefined) ms = Math.round(performance.now() - started);
+    }
+    if (status !== 'start') this.stageStarted.delete(key);
     this.deps.bus.emit({ type: 'heal.stage', index, healId, stage, status, ms, detail });
   }
 
@@ -328,6 +342,23 @@ export class Healer {
     return candidate ? { facts, candidate } : null;
   }
 
+  /** A locator for the element at a DOM path, e.g. the one an existing selector resolved to. */
+  private async locatorForPath(path: string, action: ActionKind): Promise<LocatorCandidate | null> {
+    const { cdp, options } = this.deps;
+    try {
+      const evaluated = await cdp.send<{ result: { objectId?: string } }>('Runtime.evaluate', { expression: cdpPageExpression('elementByPath', { path }), returnByValue: false });
+      const objectId = evaluated.result.objectId;
+      if (!objectId) return null;
+      const called = await cdp.send<{ result: { value?: ElementFacts } }>('Runtime.callFunctionOn', { objectId, functionDeclaration: cdpElementFunction('facts'), arguments: [{ value: { testIdAttrs: options.testIdAttributes } }], returnByValue: true });
+      void cdp.send('Runtime.releaseObject', { objectId }).catch(() => undefined);
+      const facts = called.result.value;
+      if (!facts) return null;
+      return await this.chooseLocator(facts, targetCandidates(facts, action));
+    } catch {
+      return null;
+    }
+  }
+
   private nodeLabel(node: TreeNode | undefined): string {
     if (!node) return 'element';
     return `${node.role ?? node.tag}${node.name ? ` "${clipText(node.name, 50)}"` : node.text ? ` "${clipText(node.text, 50)}"` : ''}`;
@@ -357,11 +388,29 @@ export class Healer {
     const blockerRect = this.viewportRect(blockerNode ?? dismissNode, tree) ?? job.cover?.rect ?? null;
     this.deps.bus.emit({ type: 'step.target', index: job.index, kind: 'blocker', state: 'blocker', rect: blockerRect, label: this.nodeLabel(blockerNode ?? dismissNode) });
 
+    // The trigger is what must be present for the handler to fire on a later run.
+    // It is worked out before the dismissal, while the blocker is still on the page.
+    let trigger: LocatorDescriptor | null = null;
+    if (blockerNode) {
+      const located = await this.locate(blockerNode, 'wait').catch(() => null);
+      trigger = located?.candidate.locator ?? null;
+    }
+
     let dismiss: BlockerHandler['dismiss'];
     if (answer.dismiss_action === 'click') {
       if (!dismissNode) return { ok: false, problem: 'the dismiss control is not in the list', handler: null };
-      // The control must sit inside the blocker it claims to dismiss.
-      if (blockerNode && !isInside(dismissNode, blockerNode)) return { ok: false, problem: `[${answer.dismiss_ref}] is not inside the blocker [${answer.blocker_ref}]`, handler: null };
+      // A dismissal is a click the script never asked for, so it is tightly limited:
+      // the control must sit inside something that really is an overlay (a dialog, or
+      // a layer floating above the page), or inside what the probe saw covering the target.
+      const container = overlayAncestor(dismissNode);
+      const coverId = job.cover ? await this.backendIdOfPath(job.cover.path) : null;
+      const insideCover = coverId !== null && hasAncestorWithId(dismissNode, coverId);
+      if (!container && !insideCover) {
+        return { ok: false, problem: `[${answer.dismiss_ref}] (${this.nodeLabel(dismissNode)}) is not inside a dialog or floating layer, so it is not a dismiss control and was not clicked`, handler: null };
+      }
+      if (blockerNode && !isInside(dismissNode, blockerNode) && !isInside(blockerNode, container ?? dismissNode)) {
+        return { ok: false, problem: `[${answer.dismiss_ref}] is not inside the blocker [${answer.blocker_ref}]`, handler: null };
+      }
       const located = await this.locate(dismissNode, 'click');
       if (!located) return { ok: false, problem: `no unique locator could be built for the dismiss control [${answer.dismiss_ref}]`, handler: null };
       // A dismissal may never click something that would need a human's approval.
@@ -394,12 +443,6 @@ export class Healer {
       dismiss = { kind: 'escape' };
     }
 
-    // The trigger is what must be present for the handler to fire on a later run.
-    let trigger: LocatorDescriptor | null = null;
-    if (blockerNode) {
-      const located = await this.locate(blockerNode, 'wait').catch(() => null);
-      trigger = located?.candidate.locator ?? null;
-    }
     if (trigger === null && dismiss.kind === 'click') trigger = dismiss.locator;
 
     // Wait for the blocker to go away.
@@ -596,8 +639,13 @@ export class Healer {
         blockerDismissed = true;
         pendingHandler = dismissed.handler;
         // The existing selector is usually still correct: try it before anything new.
+        // When the answer also names a target and the existing selector matches
+        // nothing at all, there is nothing to retry and no reason to wait for it.
+        const worthRetrying = answer.target_ref === null || (await job.existingMatches());
         this.stage(job.index, healId, 'validate', 'start', null, 'retrying the existing selector');
-        const again = await job.retryExisting();
+        const again: AttemptOutcome = worthRetrying
+          ? await job.retryExisting()
+          : { ok: false, failure: 'not-found', message: 'the existing selector matches nothing', info: null, cover: null, matches: [], acted: false, candidate: null, handlerFired: false, checks: [] };
         if (again.ok) {
           checks.push({ name: 'existing selector works after dismissal', ok: true });
           if (pendingHandler) this.rememberHandler(job, pendingHandler, callCost);
@@ -657,6 +705,31 @@ export class Healer {
         }
         reveal.push(located.candidate.locator);
         this.stage(job.index, healId, 'reveal', 'ok', null, `opened ${describeLocator(located.candidate.locator)}`);
+        // The existing selector may simply have been pointing at the collapsed item: try it before asking again.
+        const again = await job.retryExisting();
+        if (again.ok) {
+          checks.push({ name: 'existing selector works once the menu is open', ok: true });
+          if (again.by !== 'skipped' && again.info) {
+            const revealedLocator = await this.locatorForPath(again.info.path, job.action);
+            if (revealedLocator) {
+              locator = revealedLocator.locator;
+              fragile = revealedLocator.fragile;
+              cache.recordHeal(job.key, job.seed, { locator, healedAt: new Date().toISOString(), provider: provider.name, model: provider.model, costUsd, usage, failure: job.failure, confidence, reason, ...(fragile ? { fragile: true } : {}), reveal: [...reveal] }, { ...again.info.fingerprint });
+              cache.flush();
+              bus.emit({ type: 'cache', workflow: cache.workflow, file: cache.file, key: job.key, change: 'healed', locator });
+              this.stage(job.index, healId, 'cache', 'ok', null, 'the menu to open first is saved with the step');
+            }
+          }
+          finishAttempt('healed', reason || 'the target was inside a collapsed menu');
+          return { success: again, locator, llmCalls, costUsd, log, final: 'healed' };
+        }
+        if (again.acted) {
+          previous = { answer, problem: `after opening [${answer.reveal_ref}] the action ran, but: ${again.message}` };
+          finishAttempt('invalid', previous.problem);
+          continue;
+        }
+        failure = again.failure;
+        failureDetail = again.message;
         previous = { answer, problem: `[${answer.reveal_ref}] was opened. The snapshot below shows the page now; point at the target if it is there.` };
         finishAttempt('invalid', 'opened a collapsed menu; looking again');
         continue;
@@ -682,6 +755,21 @@ export class Healer {
       fragile = located.candidate.fragile;
       this.stage(job.index, healId, 'locate', 'ok', null, describeLocator(locator));
       bus.emit({ type: 'step.target', index: job.index, kind: 'target', state: 'healing', rect: this.viewportRect(node, captured.tree), label: this.nodeLabel(node) });
+
+      // ---- a check that costs nothing and prevents a wrong click: a plain link whose
+      // destination contradicts the step's expected URL is not the target. It is only
+      // enforced on the first attempt, because a link may legitimately redirect.
+      if (job.action === 'click' && job.expectUrl !== null && attempt === 1 && located.facts.tag === 'a' && located.facts.href) {
+        const destination = resolveHref(located.facts.href, captured.url);
+        const agrees = destination === null || (typeof job.expectUrl === 'string' ? destination.includes(job.expectUrl) : new RegExp(job.expectUrl.source, job.expectUrl.flags.replace('g', '')).test(destination));
+        checks.push({ name: 'link destination agrees with the expected URL', ok: agrees, detail: agrees ? undefined : `the link goes to ${destination}` });
+        if (!agrees) {
+          previous = { answer, problem: `[${answer.target_ref}] (${this.nodeLabel(node)}) is a link to ${destination}, but after this step ${job.expectation.join(' and ')}. It was not clicked. Pick the element that leads there, or answer "absent".` };
+          locator = null;
+          finishAttempt('invalid', previous.problem);
+          continue;
+        }
+      }
 
       // ---- validate: the engine's normal path, including the risk gate and the post-condition
       this.stage(job.index, healId, 'validate', 'start');
@@ -889,8 +977,7 @@ export class Healer {
         const relativeSteps = depth <= 0 ? [] : [...chain, { tag: facts.tag, nthOfType: facts.nthOfType, classes: facts.classes }];
         let chosen: LocatorCandidate | null = null;
         for (const candidate of fieldCandidates(facts, { relativeSteps, label: facts.precedingLabel })) {
-          const path = await this.firstMatchPath(candidate.locator, rows);
-          if (path === facts.path) {
+          if (await this.readsFieldInEveryItem(rows, candidate.locator, facts)) {
             chosen = candidate;
             break;
           }
@@ -905,6 +992,8 @@ export class Healer {
         fragile = fragile || chosen.fragile;
       }
       checks.push({ name: 'every pointed field is reachable inside the item', ok: fieldProblems.length === 0, detail: fieldProblems.join('; ') || undefined });
+      for (const [name, fieldLocator] of Object.entries(healedFields)) checks.push({ name: `field "${name}" now read from ${describeLocator(fieldLocator)}`, ok: true });
+      if (rowsLocator === null) rowsLocator = Object.values(healedFields)[0] ?? null;
       this.stage(job.index, healId, 'locate', fieldProblems.length === 0 ? 'ok' : 'fail', null, `items: ${describeLocator(rows)}; fields healed: ${Object.keys(healedFields).join(', ') || 'none'}`);
 
       // ---- validate: read every item and check the data against the schema
@@ -914,7 +1003,7 @@ export class Healer {
       if (read.ok) {
         this.stage(job.index, healId, 'validate', 'ok', null, `${read.rowCount} items`);
         finishAttempt('healed', reason || 'the list was located again');
-        return { ok: true, rows: rowsLocator, fields: healedFields, fragile, llmCalls, costUsd, log, final: 'healed', record: { provider: provider.name, model: provider.model, usage, costUsd, confidence, reason } };
+        return { ok: true, rows: typeof rows === 'string' || rows === job.rowsAuthored ? null : rows, fields: healedFields, fragile, llmCalls, costUsd, log, final: 'healed', record: { provider: provider.name, model: provider.model, usage, costUsd, confidence, reason } };
       }
       this.stage(job.index, healId, 'validate', 'fail', null, read.problem);
       failure = 'invalid-data';
@@ -938,6 +1027,33 @@ export class Healer {
     }
   }
 
+  /**
+   * A field locator is accepted when it matches exactly one element in every item
+   * and, in the first item, that element is the pointed one. A wrapper or an inner
+   * element with the same text counts as the same field (a cell and the link in it).
+   */
+  private async readsFieldInEveryItem(rows: AuthoredTarget, locator: LocatorDescriptor, facts: ElementFacts): Promise<boolean> {
+    try {
+      const rowsQuery = this.deps.driver.query(rows);
+      const rowPaths = await rowsQuery.evaluateAll(onElements('paths'), null);
+      if (rowPaths.length === 0) return false;
+      const reads = await rowsQuery.within(locator).evaluateAll(onElements('readFields'), { rowPaths, attr: null });
+      const perRow = new Array<number>(rowPaths.length).fill(0);
+      for (const read of reads) {
+        if (read.row < 0) return false;
+        perRow[read.row] = (perRow[read.row] ?? 0) + 1;
+      }
+      if (perRow.some((count) => count !== 1)) return false;
+      const first = reads.find((read) => read.row === 0);
+      if (!first) return false;
+      if (first.path === facts.path) return true;
+      const nested = first.path.startsWith(`${facts.path}/`) || facts.path.startsWith(`${first.path}/`);
+      return nested && facts.text !== null && first.value.trim() === facts.text.trim();
+    } catch {
+      return false;
+    }
+  }
+
   /** True when the locator's first match is the given item and every match shares its parent. */
   private async selectsSiblingsStartingAt(locator: LocatorDescriptor, itemPath: string): Promise<boolean> {
     try {
@@ -954,8 +1070,36 @@ export class Healer {
   }
 }
 
+/** Absolute URL of a link, or null for links that do not navigate (fragments, script URLs). */
+function resolveHref(href: string, base: string): string | null {
+  if (href.startsWith('#') || /^(javascript|mailto|tel):/i.test(href)) return null;
+  try {
+    return new URL(href, base).href;
+  } catch {
+    return null;
+  }
+}
+
 function tree(captured: Captured): PageTree {
   return captured.tree;
+}
+
+/** The nearest ancestor (or the node itself) that is a dialog or floats above the page. */
+function overlayAncestor(node: TreeNode): TreeNode | null {
+  for (let current: TreeNode | null = node; current; current = current.parent) {
+    if (current.kind === 'overlay') return current;
+    if (current.role === 'dialog' || current.role === 'alertdialog') return current;
+    if (current.position === 'fixed' || current.position === 'sticky') return current;
+    if (current.states.includes('modal')) return current;
+  }
+  return null;
+}
+
+function hasAncestorWithId(node: TreeNode, backendId: number): boolean {
+  for (let current: TreeNode | null = node; current; current = current.parent) {
+    if (current.backendId === backendId) return true;
+  }
+  return false;
 }
 
 function isInside(node: TreeNode, container: TreeNode): boolean {

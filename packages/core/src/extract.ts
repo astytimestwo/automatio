@@ -372,7 +372,9 @@ export class Extractor {
           fingerprint: session.cache.get(key)?.fingerprint ?? null,
           expectedRect: null,
           expectation: [],
+          expectUrl: null,
           retryExisting: () => session.attempt(sub, candidates, { quietMs: 600, maxMs: 2500 }),
+          existingMatches: () => session.anyMatches(candidates),
           tryLocator: (locator) => session.attempt(sub, [{ source: 'heal', target: locator, reveal: [] }], { quietMs: 800, maxMs: 3000 }),
           seed: { action: 'extract', intent: sub.intent, authored: field.selector },
         });

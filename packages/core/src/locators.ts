@@ -237,7 +237,9 @@ export function fieldCandidates(facts: ElementFacts, context: { relativeSteps: A
     if (!looksGenerated(value) && !/\d{3,}/.test(value)) push({ by: 'css', value: `${facts.tag}${cssAttr(attr, value)}` });
   }
   const classes = stableClasses(facts.classes);
-  if (classes.length > 0) push({ by: 'css', value: `${facts.tag}.${classes.slice(0, 2).map(cssIdent).join('.')}` });
+  if (classes.length > 1) push({ by: 'css', value: `${facts.tag}.${classes.slice(0, 2).map(cssIdent).join('.')}` });
+  // One class at a time: a class may describe this item's value (a status colour) rather than the field.
+  for (const name of classes.slice(0, 3)) push({ by: 'css', value: `${facts.tag}.${cssIdent(name)}` });
   // Parent with a stable class, then the tag: `.amount > span`.
   const steps = context.relativeSteps;
   const parent = steps.length >= 2 ? steps[steps.length - 2] : undefined;
@@ -247,6 +249,8 @@ export function fieldCandidates(facts: ElementFacts, context: { relativeSteps: A
   }
   // The value that follows a label inside the item, e.g. <dt>Amount</dt><dd>…</dd>.
   if (context.label) push({ by: 'labelled', label: context.label });
+  // The only element of its kind inside the item: "the link in the card".
+  if (['a', 'img', 'time', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'button', 'input', 'select', 'output', 'strong'].includes(facts.tag)) push({ by: 'css', value: facts.tag });
   // Position inside the item.
   if (steps.length > 0) {
     push({ by: 'css', value: `:scope > ${steps.map((step) => `${step.tag}:nth-of-type(${step.nthOfType})`).join(' > ')}` }, true);

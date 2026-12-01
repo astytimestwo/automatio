@@ -79,7 +79,7 @@ const STALE_REQUEST_MS = 12000;
  * detection budget only runs down while the page is quiet.
  */
 export class BusyTracker {
-  private readonly inflight = new Map<string, number>();
+  private readonly inflight = new Map<string, { started: number; type: string }>();
   private lastActivity = 0;
   private session: CdpSession | null = null;
   private readonly handlers: Array<[string, (params: any) => void]> = [];
@@ -93,7 +93,7 @@ export class BusyTracker {
     on('Network.requestWillBeSent', (params) => {
       if (!TRACKED_TYPES.has(params.type)) return;
       if (typeof params.request?.url === 'string' && params.request.url.startsWith('data:')) return;
-      this.inflight.set(params.requestId, Date.now());
+      this.inflight.set(params.requestId, { started: Date.now(), type: params.type });
       this.lastActivity = Date.now();
     });
     const done = (params: any) => {
@@ -101,6 +101,23 @@ export class BusyTracker {
     };
     on('Network.loadingFinished', done);
     on('Network.loadingFailed', done);
+    // A fetch whose body the page never reads does not report "finished" until it is
+    // garbage-collected, and a streaming response never does. For data requests the
+    // server's answer is the signal; the short grace period in isBusy covers the
+    // moment the page needs to render it.
+    on('Network.responseReceived', (params) => {
+      const request = this.inflight.get(params.requestId);
+      if (request && (request.type === 'Fetch' || request.type === 'XHR')) done(params);
+    });
+    // A document request that turns into a download never "finishes loading" as a page.
+    const dropDocuments = () => {
+      for (const [id, request] of this.inflight) {
+        if (request.type === 'Document') this.inflight.delete(id);
+      }
+      this.lastActivity = Date.now();
+    };
+    on('Page.downloadWillBegin', dropDocuments);
+    on('Page.frameStoppedLoading', dropDocuments);
     on('Page.frameNavigated', (params) => {
       if (!params.frame?.parentId) {
         this.inflight.clear();
@@ -122,11 +139,11 @@ export class BusyTracker {
 
   /** True while something is loading, or finished loading a moment ago (the DOM may still be updating). */
   isBusy(now = Date.now()): boolean {
-    for (const [id, started] of this.inflight) {
-      if (now - started > STALE_REQUEST_MS) this.inflight.delete(id);
+    for (const [id, request] of this.inflight) {
+      if (now - request.started > STALE_REQUEST_MS) this.inflight.delete(id);
     }
     if (this.inflight.size > 0) return true;
-    return now - this.lastActivity < 150;
+    return now - this.lastActivity < 200;
   }
 
   /** Waits until the page is quiet, or until the time is up. */

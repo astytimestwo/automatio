@@ -718,7 +718,9 @@ export class Session {
         fingerprint: this.cache.get(step.key)?.fingerprint ?? null,
         expectedRect,
         expectation: step.options.expect ? describeExpectation(step.options.expect) : [],
+        expectUrl: step.options.expect?.url ?? null,
         retryExisting: () => this.attempt(step, candidates, { quietMs: 600, maxMs: 2500 }),
+        existingMatches: () => this.anyMatches(candidates),
         tryLocator: (locator, reveal) => this.attempt(step, [{ source: 'heal', target: locator, reveal }], { quietMs: 800, maxMs: 3000 }),
         seed: this.seed(step),
       });
@@ -731,6 +733,8 @@ export class Session {
         const recoveryMs = Date.now() - step.startedAt - detectMs;
         if (outcome.ok && outcome.info) {
           this.rects?.set(step.key, outcome.info.rect);
+          // A heal that only cleared a blocker leaves the selector as it was; still record what the step acted on.
+          if (healed.locator === null && outcome.by !== 'skipped') this.cache.recordFingerprint(step.key, this.seed(step), toFingerprint(outcome.info, this.redactor));
           this.emitTarget(step.index, 'target', 'healed', outcome.info.rect, outcome.info.fingerprint.name ?? step.intent);
         }
         const by = outcome.ok ? outcome.by : 'engine';
@@ -786,6 +790,18 @@ export class Session {
     }
     const resolvedBy: ResolvedBy = outcome.by === 'human' ? 'human' : outcome.candidate?.source === 'cache' ? 'cache' : 'authored';
     this.finish(step, outcome.by === 'human' ? 'human' : 'passed', { resolvedBy });
+  }
+
+  /** One look, without waiting: does any candidate match at least one element? */
+  async anyMatches(candidates: Candidate[]): Promise<boolean> {
+    for (const candidate of candidates) {
+      try {
+        if ((await this.driver.query(candidate.target).count()) > 0) return true;
+      } catch {
+        // A selector the framework rejects matches nothing.
+      }
+    }
+    return false;
   }
 
   private async captchaPresent(): Promise<boolean> {
