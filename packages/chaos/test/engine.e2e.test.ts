@@ -329,3 +329,110 @@ test('a secret typed into a plain text field is rendered as bullets, without cha
     await portal.stop();
   }
 });
+
+test('an action that reached the page is never dispatched a second time', async () => {
+  // The Save button is covered by a modal. The model has it dismissed, the engine then
+  // clicks Save, and the (impossible) post-condition fails. Whatever happens next,
+  // Save must not be clicked again: not by a second heal attempt, not by the plain wait.
+  const provider = new ScriptedProvider((request) =>
+    request.attempt === 1
+      ? { ...none, outcome: 'blocked', blocker_ref: refOf(request, /^dialog /), dismiss_action: 'click', dismiss_ref: refOf(request, /^button "Close"/), confidence: 0.9, reason: 'A dialog covers the form.' }
+      : { ...none, outcome: 'target', target_ref: refOf(request, /^button "Save changes"/), confidence: 0.9, reason: 'Try the save button again.' },
+  );
+  await withRun([{ id: 'promo-modal', pages: ['settings'] }], { provider, timeouts: { detectMs: 700, stepMs: 5000, expectMs: 800 } }, async ({ h, portal, events }) => {
+    await signIn(h, portal.url, credentials);
+    await h.goto(`${portal.url}/settings`);
+    await assert.rejects(h.click('Save changes button', 'form.settings-form button[type="submit"]', { expect: { url: /this-never-happens/ } }), StepError);
+    assert.equal(portal.log().filter((entry) => entry.type === 'settings-save').length, 1, 'the form was submitted exactly once');
+    assert.equal(provider.requests.length, 2);
+    const second = events.filter((event) => event.type === 'heal.finished')[1];
+    assert.ok(second && second.type === 'heal.finished' && second.outcome === 'invalid');
+    assert.ok(second.checks.some((check) => check.name === 'action not repeated on the same element' && !check.ok));
+  });
+});
+
+test('a "dismissal" may not follow a link, even inside the thing that covers the target', async () => {
+  const provider = new ScriptedProvider((request) => ({ ...none, outcome: 'blocked', dismiss_action: 'click', dismiss_ref: refOf(request, /^link "Manage preferences"/), confidence: 0.9, reason: 'Open the preferences to continue.' }));
+  await withRun([{ id: 'cookie-banner' }], { provider }, async ({ h, portal, events }) => {
+    await h.goto(`${portal.url}/login`);
+    await h.fill('Email field', '#email', ACCOUNT.email);
+    await h.fill('Password field', '#password', ACCOUNT.password, { secret: true });
+    await assert.rejects(h.click('Sign in button', 'button.login-submit', { expect: { url: /dashboard/ } }), StepError);
+    assert.equal(portal.log().filter((entry) => entry.path === '/cookie-preferences').length, 0, 'the link was not followed');
+    assert.equal(portal.log().filter((entry) => entry.type === 'consent').length, 0);
+    const finished = events.find((event) => event.type === 'heal.finished');
+    assert.ok(finished && finished.type === 'heal.finished' && finished.checks.some((check) => /may not navigate/.test(check.detail ?? '')));
+  });
+});
+
+test('a cached blocker handler fires only for what actually covers the target', async () => {
+  // A handler whose trigger is on every page but never in the way. It must stay quiet.
+  const dir = mkdtempSync(join(tmpdir(), 'e2e-'));
+  const { mkdirSync, writeFileSync } = await import('node:fs');
+  mkdirSync(join(dir, 'cache'), { recursive: true });
+  writeFileSync(
+    join(dir, 'cache', 'e2e.json'),
+    JSON.stringify({ version: 1, workflow: 'e2e', steps: {}, handlers: [{ id: 'help', trigger: { by: 'role', role: 'link', name: 'Help', exact: true }, dismiss: { kind: 'click', locator: { by: 'role', role: 'link', name: 'Help', exact: true } }, description: 'not a blocker', learnedAt: '2026-12-01T00:00:00.000Z', learnedAtStep: 'x', provider: 'test', model: 'test', costUsd: 0 }] }),
+  );
+  const portal = await startPortal({ mutations: [{ id: 'remove-export' }], seed: 1 });
+  try {
+    await withRun([], { heal: 'off' }, async ({ h }) => {
+      await assert.rejects(exportInvoiceWorkflow(h, portal.url, credentials), StepError);
+    }, { portal, dir });
+    assert.equal(portal.log().filter((entry) => entry.path === '/help').length, 0, 'the handler did not click its "dismiss" control');
+  } finally {
+    await portal.stop();
+  }
+});
+
+test('a fill value is shown only when the field that will be typed into is known', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'e2e-'));
+  const portal = await startPortal();
+  try {
+    const values = async (): Promise<Array<string | null>> =>
+      withRun([], {}, async ({ h, events }) => {
+        await h.goto(`${portal.url}/login`);
+        await h.fill('Email field', '#email', ACCOUNT.email);
+        await h.done();
+        return events.filter((event) => event.type === 'step.started' && event.action === 'fill').map((event) => (event.type === 'step.started' ? event.value : null));
+      }, { portal, dir });
+    assert.deepEqual(await values(), [ACCOUNT.email], 'an ordinary text field shows its value');
+    // With a cached heal for the step, the look at the page no longer says where the text will go.
+    const file = join(dir, 'cache', 'e2e.json');
+    const cache = JSON.parse(readFileSync(file, 'utf8'));
+    cache.steps['email-field'].heal = { locator: { by: 'css', value: '#email' }, healedAt: '2026-12-01T00:00:00.000Z', provider: 'test', model: 'test', costUsd: 0, usage: { inputTokens: 0, outputTokens: 0, thoughtTokens: 0, cachedTokens: 0, toolTokens: 0, totalTokens: 0 }, failure: 'not-found', confidence: 1, reason: 'test' };
+    (await import('node:fs')).writeFileSync(file, JSON.stringify(cache));
+    assert.deepEqual(await values(), ['••••••'], 'with a cached heal in play the value is masked');
+  } finally {
+    await portal.stop();
+  }
+});
+
+test('a broken selector behind a banner that is not a dialog: the banner is dismissed because it covers the proposed target', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'e2e-'));
+  const provider = new ScriptedProvider((request) => ({
+    ...none,
+    outcome: 'blocked',
+    dismiss_action: 'click',
+    dismiss_ref: refOf(request, /^button "Reject non-essential"/),
+    target_ref: refOf(request, /^button "Sign in"/),
+    confidence: 0.9,
+    reason: 'A cookie banner covers the sign-in button.',
+  }));
+  await withRun([{ id: 'cookie-banner' }], { provider }, async ({ h, portal }) => {
+    await h.goto(`${portal.url}/login`);
+    await h.fill('Email field', '#email', ACCOUNT.email);
+    await h.fill('Password field', '#password', ACCOUNT.password, { secret: true });
+    // The authored selector matches nothing, so the probe never sees what is on top of the real button.
+    await h.click('Sign in button', 'button.renamed-long-ago', { expect: { url: /dashboard/ } });
+    const run = await h.done();
+    assert.equal(run.status, 'passed');
+    assert.equal(provider.requests.length, 1, 'one model call: blocker and target from the same answer');
+    assert.deepEqual(portal.log().filter((entry) => entry.type === 'consent').map((entry) => entry.detail.choice), ['rejected']);
+    assert.equal(portal.log().filter((entry) => entry.type === 'login').length, 1);
+  }, { dir });
+  const cache = JSON.parse(readFileSync(join(dir, 'cache', 'e2e.json'), 'utf8'));
+  assert.equal(cache.steps['sign-in-button'].heal.locator.by, 'testid');
+  assert.equal(cache.handlers.length, 1);
+  assert.notDeepEqual(cache.handlers[0].trigger, cache.handlers[0].dismiss.locator, 'the handler is keyed on the banner, not on its button');
+});

@@ -65,6 +65,11 @@ export interface DebuggerHandle {
 
 const MIME: Record<string, string> = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json; charset=utf-8', '.jpg': 'image/jpeg', '.png': 'image/png', '.svg': 'image/svg+xml', '.txt': 'text/plain; charset=utf-8', '.map': 'application/json' };
 const MAX_BUFFERED_EVENTS = 20000;
+/**
+ * The only files a trace directory serves. A directory reported by a connected
+ * engine is therefore never a way to read anything else on the machine.
+ */
+const TRACE_FILE = /^(events\.jsonl|output\.json|frames\/\d+\.jpg|heals\/[\w-]+\/(context\.json|tree\.txt|screenshot\.jpg|response\.json))$/;
 
 function sameToken(given: string | null | undefined, expected: string): boolean {
   if (!given) return false;
@@ -136,13 +141,14 @@ export async function startDebugger(options: DebuggerOptions = {}): Promise<Debu
   let lastFrame: Buffer | null = null;
   let chaosRunning = false;
   let chaosStop = false;
+  let starting = false;
   let port = 0;
 
   const session = (): SessionInfo => ({
     title: BRAND.title,
     script: options.script ?? null,
     cwd,
-    running: child !== null,
+    running: child !== null || starting,
     engineConnected: engine !== null,
     chaosAvailable: options.chaos !== undefined,
     chaosRunning,
@@ -167,10 +173,13 @@ export async function startDebugger(options: DebuggerOptions = {}): Promise<Debu
       broadcast({ type: 'error', message: 'No script was given to the debugger.' });
       return false;
     }
-    if (child) return false;
+    // `starting` covers the wait below: two quick clicks on Run must not start two scripts.
+    if (child || starting) return false;
+    starting = true;
     try {
       await options.beforeRun?.();
     } catch (error) {
+      starting = false;
       broadcast({ type: 'error', message: `Preparing the run failed: ${String((error as Error).message)}` });
       return false;
     }
@@ -185,6 +194,7 @@ export async function startDebugger(options: DebuggerOptions = {}): Promise<Debu
       stdio: ['ignore', 'pipe', 'pipe'],
     });
     child = spawned;
+    starting = false;
     const relay = (stream: 'stdout' | 'stderr') => {
       let pending = '';
       spawned[stream]?.setEncoding('utf8');
@@ -307,9 +317,9 @@ export async function startDebugger(options: DebuggerOptions = {}): Promise<Debu
         }
         return json(response, { id: basename(dir), dir, events: parsed });
       }
-      const relative = normalize(url.searchParams.get('path') ?? '');
+      const relative = normalize(url.searchParams.get('path') ?? '').split(sep).join('/');
       const file = join(dir, relative);
-      if (!inside(dir, file) || !existsSync(file) || !statSync(file).isFile()) return json(response, { error: 'no such file' }, 404);
+      if (!TRACE_FILE.test(relative) || !inside(dir, file) || !existsSync(file) || !statSync(file).isFile()) return json(response, { error: 'no such file' }, 404);
       response.statusCode = 200;
       response.setHeader('content-type', MIME[extname(file)] ?? 'application/octet-stream');
       response.setHeader('cache-control', 'private, max-age=3600');
@@ -429,8 +439,10 @@ export async function startDebugger(options: DebuggerOptions = {}): Promise<Debu
         events = [];
         lastFrame = null;
         broadcast({ type: 'reset' });
-        if (event.traceDir) traceDirs.set(basename(event.traceDir), event.traceDir);
-        if (event.cacheFile) cacheFiles.add(event.cacheFile);
+        // What a connected engine reports is checked before it is trusted: a trace
+        // directory has an event log, and a cache file is a .json file.
+        if (event.traceDir && existsSync(join(event.traceDir, 'events.jsonl'))) traceDirs.set(basename(event.traceDir), resolve(event.traceDir));
+        if (event.cacheFile && extname(event.cacheFile) === '.json') cacheFiles.add(resolve(event.cacheFile));
       }
       if (events.length < MAX_BUFFERED_EVENTS) events.push(event);
       const text = JSON.stringify({ kind: 'event', event });

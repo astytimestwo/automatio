@@ -381,6 +381,9 @@ export class Extractor {
           expectUrl: null,
           retryExisting: () => session.attempt(sub, candidates, { quietMs: 600, maxMs: 2500 }),
           existingMatches: () => session.anyMatches(candidates),
+          coverOf: async () => null,
+          hasActed: () => false,
+          actedOn: () => false,
           tryLocator: (locator) => session.attempt(sub, [{ source: 'heal', target: locator, reveal: [] }], { quietMs: 800, maxMs: 3000 }),
           seed: { action: 'extract', intent: sub.intent, authored: field.selector },
         });

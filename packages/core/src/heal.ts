@@ -70,6 +70,12 @@ export interface HealJob {
   retryExisting(): Promise<AttemptOutcome>;
   /** One look, without waiting: does anything the step already knew match an element right now? */
   existingMatches(): Promise<boolean>;
+  /** What covers the element a locator resolves to right now, if anything. One look, no waiting. */
+  coverOf(locator: LocatorDescriptor): Promise<ElementBrief | null>;
+  /** True once the step's action has been dispatched on some element. It must not be dispatched there again. */
+  hasActed(): boolean;
+  /** True when the step's action has already been dispatched on this element (same position, or same tag, role and name). */
+  actedOn(element: { path: string; tag: string; role: string | null; name: string | null }): boolean;
   /** Tries a new locator through the engine's normal path: probe, risk gate, action, post-condition. */
   tryLocator(locator: LocatorDescriptor, reveal: LocatorDescriptor[]): Promise<AttemptOutcome>;
   seed: { action: ActionKind; intent: string; authored: AuthoredTarget | null };
@@ -391,7 +397,7 @@ export class Healer {
     healId: string,
     answer: TargetAnswer,
     tree: PageTree,
-  ): Promise<{ ok: boolean; problem: string; handler: Omit<BlockerHandler, 'learnedAt' | 'learnedAtStep' | 'provider' | 'model' | 'costUsd'> | null }> {
+  ): Promise<{ ok: boolean; fatal?: boolean; problem: string; handler: Omit<BlockerHandler, 'learnedAt' | 'learnedAtStep' | 'provider' | 'model' | 'costUsd'> | null }> {
     const { driver, options } = this.deps;
     const blockerNode = answer.blocker_ref === null ? undefined : tree.refs.get(answer.blocker_ref);
     const dismissNode = answer.dismiss_ref === null ? undefined : tree.refs.get(answer.dismiss_ref);
@@ -400,11 +406,24 @@ export class Healer {
 
     // The trigger is what must be present for the handler to fire on a later run.
     // It is worked out before the dismissal, while the blocker is still on the page.
+    let cover: ElementBrief | null = job.cover;
+    if (cover === null && answer.target_ref !== null && !(dismissNode && dialogAncestor(dismissNode))) {
+      // The selector may be broken as well as blocked. Then the probe never saw a cover,
+      // but the element the model points at as the target may have one.
+      const targetNode = tree.refs.get(answer.target_ref);
+      const target = targetNode ? await this.locate(targetNode, job.action).catch(() => null) : null;
+      if (target) cover = await job.coverOf(target.candidate.locator);
+    }
     let trigger: LocatorDescriptor | null = null;
     if (blockerNode) {
       const located = await this.locate(blockerNode, 'wait').catch(() => null);
       trigger = located?.candidate.locator ?? null;
     }
+    // No blocker named, or no locator for it: fall back to what the probe saw on top
+    // of the target. The dismiss control itself is never used as a trigger, because a
+    // handler keyed on "a Close button exists" would fire on unrelated dialogs.
+    if (trigger === null && cover) trigger = (await this.locatorForPath(cover.path, 'wait'))?.locator ?? null;
+    const urlBefore = stripHash(driver.url());
 
     let dismiss: BlockerHandler['dismiss'];
     if (answer.dismiss_action === 'click') {
@@ -412,13 +431,13 @@ export class Healer {
       // A dismissal is a click the script never asked for, so it is tightly limited:
       // the control must sit inside something that really is an overlay (a dialog, or
       // a layer floating above the page), or inside what the probe saw covering the target.
-      const container = overlayAncestor(dismissNode);
-      const coverId = job.cover ? await this.backendIdOfPath(job.cover.path) : null;
+      const dialog = dialogAncestor(dismissNode);
+      const coverId = cover ? await this.backendIdOfPath(cover.path) : null;
       const insideCover = coverId !== null && hasAncestorWithId(dismissNode, coverId);
-      if (!container && !insideCover) {
-        return { ok: false, problem: `[${answer.dismiss_ref}] (${this.nodeLabel(dismissNode)}) is not inside a dialog or floating layer, so it is not a dismiss control and was not clicked`, handler: null };
+      if (!dialog && !insideCover) {
+        return { ok: false, problem: `[${answer.dismiss_ref}] (${this.nodeLabel(dismissNode)}) is neither inside a dialog nor inside what covers the target, so it is not a dismiss control and was not clicked`, handler: null };
       }
-      if (blockerNode && !isInside(dismissNode, blockerNode) && !isInside(blockerNode, container ?? dismissNode)) {
+      if (blockerNode && !isInside(dismissNode, blockerNode) && !(dialog !== null && isInside(blockerNode, dialog))) {
         return { ok: false, problem: `[${answer.dismiss_ref}] is not inside the blocker [${answer.blocker_ref}]`, handler: null };
       }
       const located = await this.locate(dismissNode, 'click');
@@ -434,6 +453,14 @@ export class Healer {
         targetName: located.facts.name,
       });
       if (gate) return { ok: false, problem: `the dismiss control "${located.facts.name ?? ''}" looks like a risky action; a dismissal may not click it`, handler: null };
+      // Nor one whose name says it ends, removes or leaves something.
+      if (NOT_A_DISMISSAL.test(located.facts.name ?? located.facts.text ?? '')) {
+        return { ok: false, problem: `the dismiss control "${located.facts.name ?? ''}" does more than close something; a dismissal may not click it`, handler: null };
+      }
+      // Closing something does not take you to another page. A link that does is not a dismiss control.
+      if (located.facts.tag === 'a' && located.facts.href && resolveHref(located.facts.href, driver.url()) !== null) {
+        return { ok: false, problem: `the dismiss control "${located.facts.name ?? ''}" is a link to another page; a dismissal may not navigate`, handler: null };
+      }
       if (located.facts.inputType === 'submit' || (located.facts.tag === 'button' && located.facts.ancestors.some((ancestor) => ancestor.tag === 'form') && !/close|dismiss|cancel|no thanks|not now|later|skip|reject|decline|minimi[sz]e|hide|×|✕/i.test(located.facts.name ?? ''))) {
         // A form's own button may submit it. Only obviously closing labels are accepted there.
         return { ok: false, problem: `the dismiss control "${located.facts.name ?? ''}" may submit a form`, handler: null };
@@ -452,8 +479,6 @@ export class Healer {
       }
       dismiss = { kind: 'escape' };
     }
-
-    if (trigger === null && dismiss.kind === 'click') trigger = dismiss.locator;
 
     // Wait for the blocker to go away.
     const deadline = Date.now() + 1800;
@@ -481,6 +506,10 @@ export class Healer {
         break;
       }
       await sleep(60);
+    }
+    if (stripHash(driver.url()) !== urlBefore) {
+      // The click took the page somewhere else: it was not a dismissal. Nothing more is tried on this step.
+      return { ok: false, fatal: true, problem: `clicking ${dismiss.kind === 'click' ? describeLocator(dismiss.locator) : 'Escape'} navigated the page to ${redactUrl(driver.url())}; that was not a dismissal`, handler: null };
     }
     // A trigger that is still present after a click may simply be a container that
     // stays in the DOM (a minimised widget). The retry of the step decides.
@@ -552,6 +581,37 @@ export class Healer {
           checks,
           artifacts: this.deps.trace ? healDir : null,
         });
+      };
+
+      /**
+       * Writes a validated heal to the cache. Only a heal the engine itself exercised
+       * is written: if a human completed the step at a gate, nothing was proven about
+       * the locator. The author's approveHeal hook has the last word.
+       */
+      const commit = async (outcome: Extract<AttemptOutcome, { ok: true }>, healed: LocatorDescriptor, opened: LocatorDescriptor[]): Promise<void> => {
+        if (outcome.by !== 'engine') {
+          checks.push({ name: 'approved for the cache', ok: false, detail: 'not cached: a human completed the step, so the locator was not exercised' });
+          this.stage(job.index, healId, 'cache', 'ok', null, 'not cached: the step was not performed by the engine');
+          return;
+        }
+        const seen = outcome.info?.fingerprint ?? null;
+        const fingerprint: Fingerprint | null = seen ? { ...seen, name: seen.name === null ? null : redactor.scrub(seen.name), text: seen.text === null ? null : redactor.scrub(seen.text) } : null;
+        const approved = (await this.deps.approveHeal?.({ stepKey: job.key, intent: job.intent, action: job.action, authored: job.failedSelector, locator: healed, fragile, reason, confidence, costUsd, provider: provider.name, model: provider.model })) ?? true;
+        checks.push({ name: 'approved for the cache', ok: approved, detail: approved ? undefined : 'the approveHeal hook declined; the heal is used for this run only' });
+        if (!approved) {
+          this.stage(job.index, healId, 'cache', 'ok', null, 'not cached: the approveHeal hook declined');
+          return;
+        }
+        cache.recordHeal(
+          job.key,
+          job.seed,
+          { locator: healed, healedAt: new Date().toISOString(), provider: provider.name, model: provider.model, costUsd, usage, failure: job.failure, confidence, reason, ...(fragile ? { fragile: true } : {}), ...(opened.length > 0 ? { reveal: opened } : {}) },
+          fingerprint,
+        );
+        if (pendingHandler) this.rememberHandler(job, pendingHandler, 0);
+        const wrote = cache.flush();
+        bus.emit({ type: 'cache', workflow: cache.workflow, file: cache.file, key: job.key, change: 'healed', locator: healed });
+        this.stage(job.index, healId, 'cache', 'ok', null, wrote ? 'cache file updated' : cache.mode === 'readwrite' ? 'no change' : `cache is ${cache.mode}: not written`);
       };
 
       // ---- capture
@@ -644,6 +704,7 @@ export class Healer {
           this.stage(job.index, healId, 'dismiss', 'fail', null, dismissed.problem);
           previous = { answer, problem: dismissed.problem };
           finishAttempt('invalid', dismissed.problem);
+          if (dismissed.fatal) break;
           continue;
         }
         blockerDismissed = true;
@@ -651,14 +712,17 @@ export class Healer {
         // The existing selector is usually still correct: try it before anything new.
         // When the answer also names a target and the existing selector matches
         // nothing at all, there is nothing to retry and no reason to wait for it.
-        const worthRetrying = answer.target_ref === null || (await job.existingMatches());
+        // And if the step's action has already been dispatched, the existing selector is not tried again at all.
+        const alreadyActed = job.hasActed();
+        const worthRetrying = !alreadyActed && (answer.target_ref === null || (await job.existingMatches()));
         this.stage(job.index, healId, 'retry', 'start', null, 'the existing selector, now that the blocker is gone');
         const again: AttemptOutcome = worthRetrying
           ? await job.retryExisting()
-          : { ok: false, failure: 'not-found', message: 'the existing selector matches nothing', info: null, cover: null, matches: [], acted: false, candidate: null, handlerFired: false, checks: [] };
+          : { ok: false, failure: alreadyActed ? 'postcondition' : 'not-found', message: alreadyActed ? 'the action already ran on the existing selector and is not repeated' : 'the existing selector matches nothing', info: null, cover: null, matches: [], acted: false, candidate: null, handlerFired: false, checks: [] };
         if (again.ok) {
           checks.push({ name: 'existing selector works after dismissal', ok: true });
-          if (pendingHandler) this.rememberHandler(job, pendingHandler, callCost);
+          // A handler is only learned from a dismissal the engine itself went on to benefit from.
+          if (pendingHandler && again.by === 'engine') this.rememberHandler(job, pendingHandler, callCost);
           cache.flush();
           this.stage(job.index, healId, 'retry', 'ok', null, 'the existing selector works');
           this.stage(job.index, healId, 'cache', 'ok', null, pendingHandler ? 'blocker handler saved' : 'nothing to save');
@@ -717,7 +781,10 @@ export class Healer {
         reveal.push(located.candidate.locator);
         this.stage(job.index, healId, 'reveal', 'ok', null, `opened ${describeLocator(located.candidate.locator)}`);
         // The existing selector may simply have been pointing at the collapsed item: try it before asking again.
-        const again = await job.retryExisting();
+        // Not if the step's action has already been dispatched: an action is never repeated.
+        const again: AttemptOutcome = job.hasActed()
+          ? { ok: false, failure: 'postcondition', message: 'the action already ran on the existing selector and is not repeated', info: null, cover: null, matches: [], acted: false, candidate: null, handlerFired: false, checks: [] }
+          : await job.retryExisting();
         if (again.ok) {
           checks.push({ name: 'existing selector works once the menu is open', ok: true });
           if (again.by !== 'skipped' && again.info) {
@@ -725,10 +792,7 @@ export class Healer {
             if (revealedLocator) {
               locator = revealedLocator.locator;
               fragile = revealedLocator.fragile;
-              cache.recordHeal(job.key, job.seed, { locator, healedAt: new Date().toISOString(), provider: provider.name, model: provider.model, costUsd, usage, failure: job.failure, confidence, reason, ...(fragile ? { fragile: true } : {}), reveal: [...reveal] }, { ...again.info.fingerprint });
-              cache.flush();
-              bus.emit({ type: 'cache', workflow: cache.workflow, file: cache.file, key: job.key, change: 'healed', locator });
-              this.stage(job.index, healId, 'cache', 'ok', null, 'the menu to open first is saved with the step');
+              await commit(again, locator, [...reveal]);
             }
           }
           finishAttempt('healed', reason || 'the target was inside a collapsed menu');
@@ -782,6 +846,15 @@ export class Healer {
         }
       }
 
+      // ---- the step's action is never dispatched twice on one element
+      if (job.actedOn({ path: located.facts.path, tag: located.facts.tag, role: located.facts.role, name: located.facts.name })) {
+        checks.push({ name: 'action not repeated on the same element', ok: false, detail: `the action already ran on ${this.nodeLabel(node)}` });
+        previous = { answer, problem: `the action has already been performed on [${answer.target_ref}] (${this.nodeLabel(node)}) and the expected result did not happen. It will not be performed there again. Point at a different element, or answer "absent".` };
+        locator = null;
+        finishAttempt('invalid', previous.problem);
+        continue;
+      }
+
       // ---- validate: the engine's normal path, including the risk gate and the post-condition
       this.stage(job.index, healId, 'validate', 'start');
       const outcome = await job.tryLocator(locator, reveal);
@@ -791,23 +864,7 @@ export class Healer {
         if (outcome.by === 'engine') checks.push({ name: 'action ran', ok: true });
         if (job.expectation.length > 0) checks.push({ name: `post-condition: ${job.expectation.join(' and ')}`, ok: true });
         this.stage(job.index, healId, 'validate', 'ok');
-        if (outcome.by !== 'skipped') {
-          const fingerprint: Fingerprint | null = outcome.info ? { ...outcome.info.fingerprint, name: outcome.info.fingerprint.name === null ? null : redactor.scrub(outcome.info.fingerprint.name), text: outcome.info.fingerprint.text === null ? null : redactor.scrub(outcome.info.fingerprint.text) } : null;
-          const approved = (await this.deps.approveHeal?.({ stepKey: job.key, intent: job.intent, action: job.action, authored: job.failedSelector, locator, fragile, reason, confidence, costUsd, provider: provider.name, model: provider.model })) ?? true;
-          checks.push({ name: 'approved for the cache', ok: approved, detail: approved ? undefined : 'the approveHeal hook declined; the heal is used for this run only' });
-          if (approved) {
-            cache.recordHeal(
-              job.key,
-              job.seed,
-              { locator, healedAt: new Date().toISOString(), provider: provider.name, model: provider.model, costUsd, usage, failure: job.failure, confidence, reason, ...(fragile ? { fragile: true } : {}), ...(reveal.length > 0 ? { reveal } : {}) },
-              fingerprint,
-            );
-            if (pendingHandler) this.rememberHandler(job, pendingHandler, 0);
-            const wrote = cache.flush();
-            bus.emit({ type: 'cache', workflow: cache.workflow, file: cache.file, key: job.key, change: 'healed', locator });
-            this.stage(job.index, healId, 'cache', 'ok', null, wrote ? 'cache file updated' : cache.mode === 'readwrite' ? 'no change' : `cache is ${cache.mode}: not written`);
-          } else this.stage(job.index, healId, 'cache', 'ok', null, 'not cached: the approveHeal hook declined');
-        }
+        if (outcome.by !== 'skipped') await commit(outcome, locator, reveal);
         finishAttempt('healed', reason || `now ${describeLocator(locator)}`);
         return { success: outcome, locator, llmCalls, costUsd, log, final: 'healed' };
       }
@@ -1099,15 +1156,38 @@ function tree(captured: Captured): PageTree {
   return captured.tree;
 }
 
-/** The nearest ancestor (or the node itself) that is a dialog or floats above the page. */
-function overlayAncestor(node: TreeNode): TreeNode | null {
+/**
+ * The nearest ancestor (or the node itself) that is a dialog. A layer that merely
+ * floats (a sticky header, a fixed toolbar) does not count: such layers hold the
+ * page's own controls, and only what actually covers the target may be dismissed.
+ */
+function dialogAncestor(node: TreeNode): TreeNode | null {
   for (let current: TreeNode | null = node; current; current = current.parent) {
-    if (current.kind === 'overlay') return current;
     if (current.role === 'dialog' || current.role === 'alertdialog') return current;
-    if (current.position === 'fixed' || current.position === 'sticky') return current;
     if (current.states.includes('modal')) return current;
   }
   return null;
+}
+
+/**
+ * Names that no dismissal may click, whatever they sit in: they end a session or
+ * remove something. The risk patterns for gates are checked separately.
+ */
+const NOT_A_DISMISSAL = /\b(sign ?out|log ?out|unsubscribe|delete|remove|archive|deactivate|close (my |your |the )?account)\b/i;
+
+function stripHash(url: string): string {
+  const hash = url.indexOf('#');
+  return hash >= 0 ? url.slice(0, hash) : url;
+}
+
+/** A URL for a message: origin and path only, since a query string can carry anything. */
+function redactUrl(url: string): string {
+  try {
+    const parsed = new URL(url);
+    return `${parsed.origin}${parsed.pathname}`;
+  } catch {
+    return 'another page';
+  }
 }
 
 function hasAncestorWithId(node: TreeNode, backendId: number): boolean {

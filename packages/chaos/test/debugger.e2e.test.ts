@@ -110,7 +110,8 @@ test('the debugger shows a healing run live, then replays it from the trace', as
     await until(page, 'the UI to connect', (state) => state.connected);
     await page.locator('.controls .btn-primary:not([disabled])').waitFor();
     assert.equal(await page.locator('.empty-title').innerText(), 'No run yet');
-    await page.keyboard.press('r');
+    // Two Run commands in quick succession start one script, not two.
+    assert.deepEqual((await Promise.all([handle.run(), handle.run()])).sort(), [false, true]);
 
     const healing = await until(page, 'a step to start healing', (state) => state.steps.some((step) => step.status === 'healing'));
     assert.ok(healing.frames > 0, 'screencast frames arrive');
@@ -142,9 +143,32 @@ test('the debugger shows a healing run live, then replays it from the trace', as
     await page.locator('.entry.is-patched').waitFor({ timeout: 5000 });
     assert.match(await page.locator('.entry.is-patched .tag-ok').innerText(), /patched this run/);
 
+    // ---- a trace directory serves trace files and nothing else
+    const traceId = (await (await fetch(`${base}/api/traces`, { headers: { 'x-selfheal-token': handle.token } })).json()).traces[0].id;
+    const file = (path: string) => fetch(`${base}/api/traces/${traceId}/file?path=${encodeURIComponent(path)}`, { headers: { 'x-selfheal-token': handle.token } }).then((response) => response.status);
+    assert.equal(await file('events.jsonl'), 200);
+    assert.equal(await file('../../cache/export-invoice.json'), 404);
+    assert.equal(await file('heals/../../../cache/export-invoice.json'), 404);
+    // A connected "engine" cannot make the server serve another directory.
+    await new Promise<void>((done, fail) => {
+      const socket = new WebSocket(`ws://127.0.0.1:${handle.port}/ws?role=engine&token=${handle.token}`);
+      socket.addEventListener('error', () => fail(new Error('engine socket failed')));
+      socket.addEventListener('open', () => {
+        socket.send(JSON.stringify({ kind: 'event', event: { v: 1, seq: 0, ts: Date.now(), runId: 'x', type: 'run.started', workflow: 'x', script: null, traceDir: '/etc', cacheFile: '/etc/passwd', healing: { enabled: false, reason: null, provider: null, model: null }, viewport: { width: 1, height: 1 }, limits: { maxRunUsd: 0, maxHealsPerRun: 0, maxAttemptsPerStep: 1 } } }));
+        setTimeout(() => {
+          socket.close();
+          done();
+        }, 200);
+      });
+    });
+    assert.equal((await fetch(`${base}/api/traces/etc/file?path=passwd`, { headers: { 'x-selfheal-token': handle.token } })).status, 404);
+    assert.equal((await fetch(`${base}/api/traces/etc/file?path=events.jsonl`, { headers: { 'x-selfheal-token': handle.token } })).status, 404);
+    await page.reload();
+    await until(page, 'the UI to reconnect', (state) => state.connected);
+
     // ---- replay: the saved trace gives the same picture, and can be scrubbed
     await until(page, 'the script to exit', (state) => !state.running);
-    const liveSteps = (await snapshot(page)).steps;
+    const liveSteps = done.steps;
     await page.getByRole('button', { name: 'Traces' }).click();
     await page.locator('.menu-item').first().click();
     const replayed = await until(page, 'the trace to open', (state) => state.replay !== null && state.finished !== null);

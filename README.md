@@ -12,7 +12,7 @@ model call at all.
 `npm run rename -- newname` changes it everywhere.
 
 > **Status of the numbers.** This repository was built on a machine without a model API
-> key. Everything deterministic is tested (85 tests, including browser tests that drive
+> key. Everything deterministic is tested (90 tests, including browser tests that drive
 > the real debugger UI). Nothing has been run against a real model yet, so there is no
 > measured healing success rate, latency or cost in this README. The
 > [scoreboard section](#scoreboard) fills itself in the first time you run
@@ -44,7 +44,7 @@ Chrome DevTools Protocol, so this version is Chromium only).
 git clone <this repository> && cd selfheal
 npm install
 npm run build
-npm test                      # 85 tests; needs a Chromium that Playwright can launch
+npm test                      # 90 tests; needs a Chromium that Playwright can launch
 ```
 
 If Playwright's own Chromium does not run on your system (Alpine Linux, for example),
@@ -186,9 +186,17 @@ the remedy differs:
 
 **Blockers.** When a modal, banner or widget is in the way, the engine dismisses it and
 retries the existing selector first, because it is usually still correct. The dismissal
-is saved as a handler; on later runs it fires without a model call, and only while its
-trigger element is present. A dismissal may only click a control inside a dialog or a
-floating layer, and never one that the risk rules would gate.
+is saved as a handler; on later runs it fires without a model call, and only when its
+trigger element is the thing covering the step's target. A dismissal is a click the
+script never asked for, so it is tightly limited: the control must be inside a dialog or
+inside whatever the probe saw on top of the target; it may not be a link to another
+page, a control the risk rules would gate, or a form's submit button; and if the click
+navigates the page anyway, healing stops for that step.
+
+**Never twice.** Once a step's action has reached the page, it is never dispatched again
+on the same control: not by a retry after a blocker, not by a second heal attempt, not
+by the final plain wait. A timed-out click that Playwright reports as performed counts
+as performed.
 
 **The cache.** One human-readable JSON file per workflow, keys sorted, written
 atomically, meant to be committed and reviewed: a heal is in effect a code change made
@@ -299,7 +307,8 @@ to pass validation and the step's post-condition.
   Do not forward its port to another machine.
 - **Traces contain screenshots of the pages you automate.** They are local files under
   `.selfheal/traces/`, which gets its own `.gitignore`. Treat them like the data they
-  show.
+  show. The debugger serves only trace files from a trace directory (the event log,
+  frames, heal artifacts), never anything else on disk.
 - **The cache file is reviewed code.** A heal changes what your script clicks. Read the
   diff before merging it, especially entries marked `fragile`.
 - **Risk gates are deterministic.** The model never decides whether a step is risky, and
@@ -610,6 +619,10 @@ setting belongs to the test harness and is never a library default.
   a wrong element before the post-condition rejects it; the chaos suite counts exactly
   that as a false heal. Post-conditions, the link-destination check and the risk gates
   reduce it; they do not make it impossible.
+- A heal that a human completed at a gate is not cached: the engine never exercised the
+  locator, so nothing was proven about it. The next run heals again.
+- This code has had one independent review (ten findings, all fixed and covered by
+  tests). It has not had a security audit.
 - Steps for file upload and drag and drop are not wrapped. Use the raw `page` for them.
 
 ## Licence

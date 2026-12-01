@@ -120,8 +120,17 @@ interface StepRuntime {
   llmCalls: number;
   costUsd: number;
   handlerFired: boolean;
-  /** Set once a human approved the gated action for the element at this DOM path. */
-  approvedPath: string | null;
+  /**
+   * Set when a human approved the gated action: the element it was approved for.
+   * It is used for exactly one attempt and only if the same element is still there.
+   */
+  approval: { path: string; role: string | null; name: string | null } | null;
+  /**
+   * The elements this step's action has been dispatched on. An action is never
+   * repeated on one of them. A page that reloads after the action gives the same
+   * control a new position, so identity is the position or the same tag, role and name.
+   */
+  actedPaths: Array<{ path: string; tag: string; role: string | null; name: string | null }>;
   /** The look taken while the step was being announced, reused as the first probe. */
   firstLook: { target: AuthoredTarget; snapshot: ProbeSnapshot; at: number } | null;
   tried: Array<{ source: string; selector: string; result: string }>;
@@ -619,7 +628,10 @@ export class Session {
             firstLook = null;
           }
         }
-        const known = firstLook?.snapshot.info ? (firstLook.snapshot.info.inputType ?? 'other') : null;
+        // The value is shown only when this look found the element that will be acted
+        // on: no cached heal that could redirect the step, exactly one actionable match.
+        const settled = firstLook !== null && firstLook.snapshot.state === 'ok' && firstLook.snapshot.info !== null && this.cache.resolution(key, authored).cached === null;
+        const known = firstLook?.snapshot.info?.inputType === 'password' ? 'password' : settled ? (firstLook!.snapshot.info!.inputType ?? 'other') : null;
         if (known === 'password') {
           secret = true;
           this.redactor.add(value);
@@ -644,7 +656,8 @@ export class Session {
       llmCalls: 0,
       costUsd: 0,
       handlerFired: false,
-      approvedPath: null,
+      approval: null,
+      actedPaths: [],
       firstLook,
       tried: [],
       heals: [],
@@ -789,6 +802,9 @@ export class Session {
         retryExisting: () => this.attempt(step, candidates, { quietMs: 600, maxMs: 2500 }),
         existingMatches: () => this.anyMatches(candidates),
         tryLocator: (locator, reveal) => this.attempt(step, [{ source: 'heal', target: locator, reveal }], { quietMs: 800, maxMs: 3000 }),
+        coverOf: async (locator) => (await probeOnce(this.driver.query(locator), step.action, this.riskConfig).catch(() => null))?.info?.cover ?? null,
+        hasActed: () => step.actedPaths.length > 0,
+        actedOn: (element) => step.actedPaths.some((acted) => acted.path === element.path || (acted.tag === element.tag && acted.role === element.role && acted.name !== null && acted.name === element.name)),
         seed: this.seed(step),
       });
       step.llmCalls += healed.llmCalls;
@@ -820,7 +836,7 @@ export class Session {
     // Plain-framework semantics for whatever time the step has left: a script that
     // works without this library must not fail with it. The action is only retried
     // when it has not been dispatched yet.
-    if (!first.acted && first.failure !== 'ambiguous' && step.authored !== null && step.spec !== null) {
+    if (step.actedPaths.length === 0 && first.failure !== 'ambiguous' && step.authored !== null && step.spec !== null) {
       const remaining = step.deadline - Date.now();
       if (remaining > 250 && !this.abortRequested) {
         const last = await this.attempt(step, [{ source: 'authored', target: step.authored, reveal: [] }], { quietMs: remaining, maxMs: remaining });
@@ -909,9 +925,12 @@ export class Session {
     let download: DownloadWatch | null = step.options.expect?.download ? this.driver.armDownload() : null;
     try {
       // ---- risk gate
-      const approved = step.approvedPath !== null && step.approvedPath === info.path;
-      if (!approved) {
-        const captcha = probe.snapshot.captcha && !(this.captchaHandledUrl !== null && this.captchaHandledUrl === this.driver.url());
+      const approval = step.approval;
+      step.approval = null; // one use only
+      const approved = approval !== null && approval.path === info.path && approval.role === info.fingerprint.role && approval.name === info.fingerprint.name;
+      const captcha = probe.snapshot.captcha && !(this.captchaHandledUrl !== null && this.captchaHandledUrl === this.driver.url());
+      // An approval covers the risk gates for that element. It never covers a CAPTCHA.
+      if (!approved || captcha) {
         const decision = decideGate({
           authorRisk: step.options.risk,
           heuristics: this.options.risk.heuristics,
@@ -927,7 +946,7 @@ export class Session {
           if (answer === 'skip') return { ok: true, by: 'skipped', info, candidate, handlerFired: step.handlerFired };
           if (answer === 'human-done') return { ok: true, by: 'human', info, candidate, handlerFired: step.handlerFired };
           // Approved. The page may have changed while the human had control: look again.
-          step.approvedPath = info.path;
+          step.approval = { path: info.path, role: info.fingerprint.role, name: info.fingerprint.name };
           download?.dispose();
           download = null;
           const again = await this.attempt(step, candidates, { quietMs: Math.min(budget.quietMs, 1500), maxMs: Math.min(budget.maxMs, 4000) });
@@ -947,9 +966,11 @@ export class Session {
         const actionMs = Math.max(500, Math.min(this.options.timeouts.actionMs, step.deadline - Date.now()));
         try {
           await query.act(step.spec, { timeoutMs: actionMs });
+          step.actedPaths.push({ path: info.path, tag: info.fingerprint.tag, role: info.fingerprint.role, name: info.fingerprint.name });
         } catch (error) {
           if (error instanceof ActionError && error.dispatched) {
             // The action reached the page and then waited on a slow navigation. It must not be repeated.
+            step.actedPaths.push({ path: info.path, tag: info.fingerprint.tag, role: info.fingerprint.role, name: info.fingerprint.name });
             await this.busy.waitIdle(Math.max(0, step.deadline - Date.now()));
           } else {
             const again = await probeOnce(query, step.action, this.riskConfig).catch(() => null);
@@ -1016,7 +1037,8 @@ export class Session {
           bestState = snapshot.state;
         }
       }
-      if (await this.fireHandlers(step, handlerFires)) {
+      const cover = bestState === 'covered' ? (best.snapshot.info?.cover ?? null) : null;
+      if (cover !== null && (await this.fireHandlers(step, handlerFires, cover))) {
         // Something was dismissed: look again right away instead of sleeping.
         for (const candidate of candidates) {
           const snapshot = await probeOnce(this.driver.query(candidate.target), step.action, this.riskConfig);
@@ -1061,17 +1083,23 @@ export class Session {
     return clicked;
   }
 
-  /** Fires every cached blocker handler whose trigger is on the page. No model call. */
-  private async fireHandlers(step: StepRuntime, fires: Map<string, number>): Promise<boolean> {
+  /**
+   * Fires a cached blocker handler, without a model call, when the step's target is
+   * covered and the handler's trigger is the thing covering it. A handler never
+   * fires just because its trigger happens to be somewhere on the page.
+   */
+  private async fireHandlers(step: StepRuntime, fires: Map<string, number>, cover: ElementBrief): Promise<boolean> {
     let fired = false;
     for (const handler of this.cache.handlers()) {
       if ((fires.get(handler.id) ?? 0) >= 2) continue;
       let triggerRect: Rect | null = null;
       try {
         const trigger = this.driver.query(handler.trigger);
-        if ((await trigger.count()) === 0) continue;
-        const snapshot = await probeOnce(trigger.nth(0), 'wait', this.riskConfig, false);
-        if (!snapshot.info?.visible) continue;
+        const snapshot = await probeOnce(trigger, 'wait', this.riskConfig, false);
+        if (snapshot.count !== 1 || !snapshot.info?.visible) continue;
+        const path = snapshot.info.path;
+        const related = path === cover.path || cover.path.startsWith(`${path}/`) || path.startsWith(`${cover.path}/`);
+        if (!related) continue;
         triggerRect = snapshot.info.rect;
       } catch {
         continue;
@@ -1155,6 +1183,12 @@ export class Session {
 
   /** Ends the run as failed (or aborted) and returns the error to throw. */
   async fail(error: unknown): Promise<unknown> {
+    // The error goes to the author's code and from there to logs: no secret may ride along.
+    if (error instanceof Error) {
+      error.message = this.redactor.scrub(error.message);
+      if (error.stack) error.stack = this.redactor.scrub(error.stack);
+      if (error instanceof StepError) Object.assign(error.diagnostics, this.redactor.scrubDeep(error.diagnostics));
+    }
     if (!this.finished) {
       const aborted = error instanceof AbortError;
       await this.finalize(aborted ? 'aborted' : 'failed', String((error as Error)?.message ?? error).split('\n')[0] ?? 'failed');
