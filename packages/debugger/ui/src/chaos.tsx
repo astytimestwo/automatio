@@ -170,7 +170,7 @@ export function ChaosView({ state, connection }: { state: AppState; connection: 
                   </td>
                   <td class="num mono">{row.cold?.healedSteps ?? ''}</td>
                   <td class="num mono">{row.cold?.llmCalls ?? ''}</td>
-                  <td class="num mono">{row.cold ? `${row.cold.inputTokens} / ${row.cold.outputTokens}` : ''}</td>
+                  <td class="num mono">{row.cold ? (board.costReported === false ? 'n/r' : `${row.cold.inputTokens} / ${row.cold.outputTokens}`) : ''}</td>
                   <td class="num mono">{row.cold ? usd(row.cold.costUsd) : ''}</td>
                   <td class="num mono">{row.cold ? row.cold.recoveryMs.map(ms).join(', ') || '–' : ''}</td>
                   <td class="num mono">{row.cold ? row.cold.detectMs.map(ms).join(', ') || '–' : ''}</td>

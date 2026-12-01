@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import { formatUsd } from '@selfheal/protocol';
+import { Scoreboard, formatUsd } from '@selfheal/protocol';
 import { AgentProvider } from 'selfheal';
 import { HeuristicProvider } from './dev/heuristic.ts';
 import { startPortal } from './portal/server.ts';
@@ -31,6 +31,7 @@ const HELP = `Chaos eval suite
          --provider agent     an AI agent answers the heal requests (no API key needed)
          --provider heuristic a word-matching test adapter; not a measurement
   list                                                       list the scenarios
+  render [--out DIR]                                         re-render scoreboard.md and the README section from scoreboard.json
   demo                                                       start the portal, the debugger and the example for the demo
   reset  [--port 4100]                                       restore the portal and clear the demo's cache
 
@@ -115,6 +116,23 @@ async function main(): Promise<void> {
           }
         }
       }
+      break;
+    }
+    case 'render': {
+      // Re-renders the Markdown scoreboard (and the README section) from the saved JSON, without running anything.
+      const outDir = resolve(flag(args, 'out') ?? 'results');
+      const parsed = Scoreboard.safeParse(JSON.parse(readFileSync(join(outDir, 'scoreboard.json'), 'utf8')));
+      if (!parsed.success) throw new Error(`${join(outDir, 'scoreboard.json')} is not a scoreboard.`);
+      const markdown = scoreboardMarkdown(parsed.data);
+      writeFileSync(join(outDir, 'scoreboard.md'), markdown);
+      const readme = resolve('README.md');
+      if (parsed.data.measured && !args.includes('--no-readme') && existsSync(readme)) {
+        const text = readFileSync(readme, 'utf8');
+        const start = '<!-- scoreboard:start -->';
+        const end = '<!-- scoreboard:end -->';
+        if (text.includes(start) && text.includes(end)) writeFileSync(readme, `${text.slice(0, text.indexOf(start) + start.length)}\n${markdown}${text.slice(text.indexOf(end))}`);
+      }
+      console.log(`Rendered ${join(outDir, 'scoreboard.md')}.`);
       break;
     }
     case 'demo':

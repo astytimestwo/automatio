@@ -11,3 +11,6 @@ dist/
 .env.*
 *.log
 /tmp/
+
+# Per-scenario caches and traces of a chaos run. The scoreboard files next to them are kept.
+results/runs/

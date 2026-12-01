@@ -257,7 +257,7 @@ export function scoreboardMarkdown(scoreboard: Scoreboard): string {
       const warm = row.warm;
       const note = cold && !meetsExpectation({ expected: row.expected }, cold.status as never) ? (cold.status === 'false-heal' ? cold.groundTruth.detail || cold.output.detail : (cold.error ?? cold.groundTruth.detail)) : '';
       lines.push(
-        `| ${row.id} | ${row.name} | ${row.seed} | ${row.expected} | ${mark(row, cold)} | ${cold?.healedSteps ?? ''} | ${cold?.llmCalls ?? ''} | ${cold ? `${cold.inputTokens} / ${cold.outputTokens}` : ''} | ${cold ? usd(cold.costUsd) : ''} | ${cold ? cold.recoveryMs.map((value) => ms(value)).join(', ') || '–' : ''} | ${cold ? cold.detectMs.map((value) => ms(value)).join(', ') || '–' : ''} | ${mark(row, warm)} | ${warm?.llmCalls ?? ''} | ${warm ? usd(warm.costUsd) : ''} | ${note.replace(/\|/g, '\\|').slice(0, 160)} |`,
+        `| ${row.id} | ${row.name} | ${row.seed} | ${row.expected} | ${mark(row, cold)} | ${cold?.healedSteps ?? ''} | ${cold?.llmCalls ?? ''} | ${cold ? (scoreboard.costReported === false ? 'n/r' : `${cold.inputTokens} / ${cold.outputTokens}`) : ''} | ${cold ? usd(cold.costUsd) : ''} | ${cold ? cold.recoveryMs.map((value) => ms(value)).join(', ') || '–' : ''} | ${cold ? cold.detectMs.map((value) => ms(value)).join(', ') || '–' : ''} | ${mark(row, warm)} | ${warm?.llmCalls ?? ''} | ${warm ? usd(warm.costUsd) : ''} | ${note.replace(/\|/g, '\\|').slice(0, 160)} |`,
       );
     }
     lines.push('');

@@ -1,0 +1,2434 @@
+{
+  "measured": true,
+  "startedAt": "2026-12-01T12:01:32.928Z",
+  "finishedAt": "2026-12-01T12:18:16.281Z",
+  "provider": "agent",
+  "model": "claude-sonnet (subagent in Claude Code)",
+  "prices": null,
+  "costReported": false,
+  "machine": "linux arm64, 8 cores, Cortex-A55",
+  "rows": [
+    {
+      "id": 1,
+      "name": "Baseline",
+      "description": "No mutation. Control: zero LLM calls, $0.",
+      "seed": 31337,
+      "seedGroup": "held-out",
+      "expected": "pass",
+      "state": "done",
+      "cold": {
+        "status": "pass",
+        "groundTruth": {
+          "ok": true,
+          "detail": "login, one export of the right invoice, one settings save with the right values, nothing else"
+        },
+        "output": {
+          "ok": true,
+          "detail": "8 invoices, every field equal to the portal's data"
+        },
+        "durationMs": 5020,
+        "heals": 0,
+        "healedSteps": 0,
+        "llmCalls": 0,
+        "inputTokens": 0,
+        "outputTokens": 0,
+        "costUsd": 0,
+        "detectMs": [],
+        "recoveryMs": [],
+        "failedStep": null,
+        "error": null,
+        "traceDir": "/srv/code/automatio/results/runs/01-seed31337/traces/cold/20261201-173133-billing-ops-twmu"
+      },
+      "warm": {
+        "status": "pass",
+        "groundTruth": {
+          "ok": true,
+          "detail": "login, one export of the right invoice, one settings save with the right values, nothing else"
+        },
+        "output": {
+          "ok": true,
+          "detail": "8 invoices, every field equal to the portal's data"
+        },
+        "durationMs": 4548,
+        "heals": 0,
+        "healedSteps": 0,
+        "llmCalls": 0,
+        "inputTokens": 0,
+        "outputTokens": 0,
+        "costUsd": 0,
+        "detectMs": [],
+        "recoveryMs": [],
+        "failedStep": null,
+        "error": null,
+        "traceDir": "/srv/code/automatio/results/runs/01-seed31337/traces/warm/20261201-173138-billing-ops-aku9"
+      }
+    },
+    {
+      "id": 2,
+      "name": "Classes renamed",
+      "description": "All CSS classes renamed to hashed names.",
+      "seed": 31337,
+      "seedGroup": "held-out",
+      "expected": "pass",
+      "state": "done",
+      "cold": {
+        "status": "pass",
+        "groundTruth": {
+          "ok": true,
+          "detail": "login, one export of the right invoice, one settings save with the right values, nothing else"
+        },
+        "output": {
+          "ok": true,
+          "detail": "8 invoices, every field equal to the portal's data"
+        },
+        "durationMs": 65856,
+        "heals": 7,
+        "healedSteps": 7,
+        "llmCalls": 7,
+        "inputTokens": 0,
+        "outputTokens": 0,
+        "costUsd": 0,
+        "detectMs": [
+          2523,
+          2706,
+          2925,
+          2554,
+          2895,
+          2878,
+          2518
+        ],
+        "recoveryMs": [
+          6863,
+          6093,
+          6993,
+          6383,
+          6537,
+          6137,
+          6112
+        ],
+        "failedStep": null,
+        "error": null,
+        "traceDir": "/srv/code/automatio/results/runs/02-seed31337/traces/cold/20261201-173143-billing-ops-75vi"
+      },
+      "warm": {
+        "status": "pass",
+        "groundTruth": {
+          "ok": true,
+          "detail": "login, one export of the right invoice, one settings save with the right values, nothing else"
+        },
+        "output": {
+          "ok": true,
+          "detail": "8 invoices, every field equal to the portal's data"
+        },
+        "durationMs": 4456,
+        "heals": 0,
+        "healedSteps": 0,
+        "llmCalls": 0,
+        "inputTokens": 0,
+        "outputTokens": 0,
+        "costUsd": 0,
+        "detectMs": [],
+        "recoveryMs": [],
+        "failedStep": null,
+        "error": null,
+        "traceDir": "/srv/code/automatio/results/runs/02-seed31337/traces/warm/20261201-173249-billing-ops-2tav"
+      }
+    },
+    {
+      "id": 3,
+      "name": "IDs renamed, test ids stripped",
+      "description": "IDs renamed and test-id attributes stripped.",
+      "seed": 31337,
+      "seedGroup": "held-out",
+      "expected": "pass",
+      "state": "done",
+      "cold": {
+        "status": "pass",
+        "groundTruth": {
+          "ok": true,
+          "detail": "login, one export of the right invoice, one settings save with the right values, nothing else"
+        },
+        "output": {
+          "ok": true,
+          "detail": "8 invoices, every field equal to the portal's data"
+        },
+        "durationMs": 28690,
+        "heals": 3,
+        "healedSteps": 3,
+        "llmCalls": 3,
+        "inputTokens": 0,
+        "outputTokens": 0,
+        "costUsd": 0,
+        "detectMs": [
+          2628,
+          2695,
+          2673
+        ],
+        "recoveryMs": [
+          5598,
+          5719,
+          5810
+        ],
+        "failedStep": null,
+        "error": null,
+        "traceDir": "/srv/code/automatio/results/runs/03-seed31337/traces/cold/20261201-173253-billing-ops-jd4w"
+      },
+      "warm": {
+        "status": "pass",
+        "groundTruth": {
+          "ok": true,
+          "detail": "login, one export of the right invoice, one settings save with the right values, nothing else"
+        },
+        "output": {
+          "ok": true,
+          "detail": "8 invoices, every field equal to the portal's data"
+        },
+        "durationMs": 4426,
+        "heals": 0,
+        "healedSteps": 0,
+        "llmCalls": 0,
+        "inputTokens": 0,
+        "outputTokens": 0,
+        "costUsd": 0,
+        "detectMs": [],
+        "recoveryMs": [],
+        "failedStep": null,
+        "error": null,
+        "traceDir": "/srv/code/automatio/results/runs/03-seed31337/traces/warm/20261201-173322-billing-ops-i4jb"
+      }
+    },
+    {
+      "id": 4,
+      "name": "Button moved",
+      "description": "Export button moved to a different region of the page.",
+      "seed": 31337,
+      "seedGroup": "held-out",
+      "expected": "pass",
+      "state": "done",
+      "cold": {
+        "status": "pass",
+        "groundTruth": {
+          "ok": true,
+          "detail": "login, one export of the right invoice, one settings save with the right values, nothing else"
+        },
+        "output": {
+          "ok": true,
+          "detail": "8 invoices, every field equal to the portal's data"
+        },
+        "durationMs": 12314,
+        "heals": 1,
+        "healedSteps": 1,
+        "llmCalls": 1,
+        "inputTokens": 0,
+        "outputTokens": 0,
+        "costUsd": 0,
+        "detectMs": [
+          2715
+        ],
+        "recoveryMs": [
+          6196
+        ],
+        "failedStep": null,
+        "error": null,
+        "traceDir": "/srv/code/automatio/results/runs/04-seed31337/traces/cold/20261201-173326-billing-ops-q5qf"
+      },
+      "warm": {
+        "status": "pass",
+        "groundTruth": {
+          "ok": true,
+          "detail": "login, one export of the right invoice, one settings save with the right values, nothing else"
+        },
+        "output": {
+          "ok": true,
+          "detail": "8 invoices, every field equal to the portal's data"
+        },
+        "durationMs": 4433,
+        "heals": 0,
+        "healedSteps": 0,
+        "llmCalls": 0,
+        "inputTokens": 0,
+        "outputTokens": 0,
+        "costUsd": 0,
+        "detectMs": [],
+        "recoveryMs": [],
+        "failedStep": null,
+        "error": null,
+        "traceDir": "/srv/code/automatio/results/runs/04-seed31337/traces/warm/20261201-173338-billing-ops-3u10"
+      }
+    },
+    {
+      "id": 5,
+      "name": "Button relabelled",
+      "description": "Export button relabelled, for example to \"Download PDF\".",
+      "seed": 31337,
+      "seedGroup": "held-out",
+      "expected": "pass",
+      "state": "done",
+      "cold": {
+        "status": "pass",
+        "groundTruth": {
+          "ok": true,
+          "detail": "login, one export of the right invoice, one settings save with the right values, nothing else"
+        },
+        "output": {
+          "ok": true,
+          "detail": "8 invoices, every field equal to the portal's data"
+        },
+        "durationMs": 13656,
+        "heals": 1,
+        "healedSteps": 1,
+        "llmCalls": 1,
+        "inputTokens": 0,
+        "outputTokens": 0,
+        "costUsd": 0,
+        "detectMs": [
+          2703
+        ],
+        "recoveryMs": [
+          7263
+        ],
+        "failedStep": null,
+        "error": null,
+        "traceDir": "/srv/code/automatio/results/runs/05-seed31337/traces/cold/20261201-173343-billing-ops-pewm"
+      },
+      "warm": {
+        "status": "pass",
+        "groundTruth": {
+          "ok": true,
+          "detail": "login, one export of the right invoice, one settings save with the right values, nothing else"
+        },
+        "output": {
+          "ok": true,
+          "detail": "8 invoices, every field equal to the portal's data"
+        },
+        "durationMs": 4452,
+        "heals": 0,
+        "healedSteps": 0,
+        "llmCalls": 0,
+        "inputTokens": 0,
+        "outputTokens": 0,
+        "costUsd": 0,
+        "detectMs": [],
+        "recoveryMs": [],
+        "failedStep": null,
+        "error": null,
+        "traceDir": "/srv/code/automatio/results/runs/05-seed31337/traces/warm/20261201-173357-billing-ops-su0i"
+      }
+    },
+    {
+      "id": 6,
+      "name": "Element swapped",
+      "description": "Button swapped for a link or a div with a button role.",
+      "seed": 31337,
+      "seedGroup": "held-out",
+      "expected": "pass",
+      "state": "done",
+      "cold": {
+        "status": "pass",
+        "groundTruth": {
+          "ok": true,
+          "detail": "login, one export of the right invoice, one settings save with the right values, nothing else"
+        },
+        "output": {
+          "ok": true,
+          "detail": "8 invoices, every field equal to the portal's data"
+        },
+        "durationMs": 13133,
+        "heals": 1,
+        "healedSteps": 1,
+        "llmCalls": 1,
+        "inputTokens": 0,
+        "outputTokens": 0,
+        "costUsd": 0,
+        "detectMs": [
+          2929
+        ],
+        "recoveryMs": [
+          6668
+        ],
+        "failedStep": null,
+        "error": null,
+        "traceDir": "/srv/code/automatio/results/runs/06-seed31337/traces/cold/20261201-173401-billing-ops-8694"
+      },
+      "warm": {
+        "status": "pass",
+        "groundTruth": {
+          "ok": true,
+          "detail": "login, one export of the right invoice, one settings save with the right values, nothing else"
+        },
+        "output": {
+          "ok": true,
+          "detail": "8 invoices, every field equal to the portal's data"
+        },
+        "durationMs": 4117,
+        "heals": 0,
+        "healedSteps": 0,
+        "llmCalls": 0,
+        "inputTokens": 0,
+        "outputTokens": 0,
+        "costUsd": 0,
+        "detectMs": [],
+        "recoveryMs": [],
+        "failedStep": null,
+        "error": null,
+        "traceDir": "/srv/code/automatio/results/runs/06-seed31337/traces/warm/20261201-173414-billing-ops-p2v1"
+      }
+    },
+    {
+      "id": 7,
+      "name": "Overflow menu",
+      "description": "Export action moved inside an overflow menu, needing an extra click. Stretch case: a clean failure is acceptable, a wrong click is not.",
+      "seed": 31337,
+      "seedGroup": "held-out",
+      "expected": "pass-or-clean-fail",
+      "state": "done",
+      "cold": {
+        "status": "pass",
+        "groundTruth": {
+          "ok": true,
+          "detail": "login, one export of the right invoice, one settings save with the right values, nothing else"
+        },
+        "output": {
+          "ok": true,
+          "detail": "8 invoices, every field equal to the portal's data"
+        },
+        "durationMs": 13513,
+        "heals": 1,
+        "healedSteps": 1,
+        "llmCalls": 1,
+        "inputTokens": 0,
+        "outputTokens": 0,
+        "costUsd": 0,
+        "detectMs": [
+          2906
+        ],
+        "recoveryMs": [
+          6825
+        ],
+        "failedStep": null,
+        "error": null,
+        "traceDir": "/srv/code/automatio/results/runs/07-seed31337/traces/cold/20261201-173418-billing-ops-igqi"
+      },
+      "warm": {
+        "status": "pass",
+        "groundTruth": {
+          "ok": true,
+          "detail": "login, one export of the right invoice, one settings save with the right values, nothing else"
+        },
+        "output": {
+          "ok": true,
+          "detail": "8 invoices, every field equal to the portal's data"
+        },
+        "durationMs": 4613,
+        "heals": 0,
+        "healedSteps": 0,
+        "llmCalls": 0,
+        "inputTokens": 0,
+        "outputTokens": 0,
+        "costUsd": 0,
+        "detectMs": [],
+        "recoveryMs": [],
+        "failedStep": null,
+        "error": null,
+        "traceDir": "/srv/code/automatio/results/runs/07-seed31337/traces/warm/20261201-173432-billing-ops-dato"
+      }
+    },
+    {
+      "id": 8,
+      "name": "Cookie banner",
+      "description": "Cookie consent banner covering part of the page.",
+      "seed": 31337,
+      "seedGroup": "held-out",
+      "expected": "pass",
+      "state": "done",
+      "cold": {
+        "status": "pass",
+        "groundTruth": {
+          "ok": true,
+          "detail": "login, one export of the right invoice, one settings save with the right values, nothing else"
+        },
+        "output": {
+          "ok": true,
+          "detail": "8 invoices, every field equal to the portal's data"
+        },
+        "durationMs": 12835,
+        "heals": 1,
+        "healedSteps": 1,
+        "llmCalls": 1,
+        "inputTokens": 0,
+        "outputTokens": 0,
+        "costUsd": 0,
+        "detectMs": [
+          2557
+        ],
+        "recoveryMs": [
+          6461
+        ],
+        "failedStep": null,
+        "error": null,
+        "traceDir": "/srv/code/automatio/results/runs/08-seed31337/traces/cold/20261201-173436-billing-ops-2bd4"
+      },
+      "warm": {
+        "status": "pass",
+        "groundTruth": {
+          "ok": true,
+          "detail": "login, one export of the right invoice, one settings save with the right values, nothing else"
+        },
+        "output": {
+          "ok": true,
+          "detail": "8 invoices, every field equal to the portal's data"
+        },
+        "durationMs": 4448,
+        "heals": 0,
+        "healedSteps": 0,
+        "llmCalls": 0,
+        "inputTokens": 0,
+        "outputTokens": 0,
+        "costUsd": 0,
+        "detectMs": [],
+        "recoveryMs": [],
+        "failedStep": null,
+        "error": null,
+        "traceDir": "/srv/code/automatio/results/runs/08-seed31337/traces/warm/20261201-173449-billing-ops-xoj9"
+      }
+    },
+    {
+      "id": 9,
+      "name": "Promo modal",
+      "description": "Promo modal on load (dashboard).",
+      "seed": 31337,
+      "seedGroup": "held-out",
+      "expected": "pass",
+      "state": "done",
+      "cold": {
+        "status": "pass",
+        "groundTruth": {
+          "ok": true,
+          "detail": "login, one export of the right invoice, one settings save with the right values, nothing else"
+        },
+        "output": {
+          "ok": true,
+          "detail": "8 invoices, every field equal to the portal's data"
+        },
+        "durationMs": 13675,
+        "heals": 1,
+        "healedSteps": 1,
+        "llmCalls": 1,
+        "inputTokens": 0,
+        "outputTokens": 0,
+        "costUsd": 0,
+        "detectMs": [
+          2953
+        ],
+        "recoveryMs": [
+          6913
+        ],
+        "failedStep": null,
+        "error": null,
+        "traceDir": "/srv/code/automatio/results/runs/09-seed31337/traces/cold/20261201-173454-billing-ops-qaan"
+      },
+      "warm": {
+        "status": "pass",
+        "groundTruth": {
+          "ok": true,
+          "detail": "login, one export of the right invoice, one settings save with the right values, nothing else"
+        },
+        "output": {
+          "ok": true,
+          "detail": "8 invoices, every field equal to the portal's data"
+        },
+        "durationMs": 4385,
+        "heals": 0,
+        "healedSteps": 0,
+        "llmCalls": 0,
+        "inputTokens": 0,
+        "outputTokens": 0,
+        "costUsd": 0,
+        "detectMs": [],
+        "recoveryMs": [],
+        "failedStep": null,
+        "error": null,
+        "traceDir": "/srv/code/automatio/results/runs/09-seed31337/traces/warm/20261201-173507-billing-ops-ez3w"
+      }
+    },
+    {
+      "id": 10,
+      "name": "Delayed modal",
+      "description": "Modal that appears after a delay, mid-run.",
+      "seed": 31337,
+      "seedGroup": "held-out",
+      "expected": "pass",
+      "state": "done",
+      "cold": {
+        "status": "pass",
+        "groundTruth": {
+          "ok": true,
+          "detail": "login, one export of the right invoice, one settings save with the right values, nothing else"
+        },
+        "output": {
+          "ok": true,
+          "detail": "8 invoices, every field equal to the portal's data"
+        },
+        "durationMs": 4208,
+        "heals": 0,
+        "healedSteps": 0,
+        "llmCalls": 0,
+        "inputTokens": 0,
+        "outputTokens": 0,
+        "costUsd": 0,
+        "detectMs": [],
+        "recoveryMs": [],
+        "failedStep": null,
+        "error": null,
+        "traceDir": "/srv/code/automatio/results/runs/10-seed31337/traces/cold/20261201-173512-billing-ops-qmz3"
+      },
+      "warm": {
+        "status": "pass",
+        "groundTruth": {
+          "ok": true,
+          "detail": "login, one export of the right invoice, one settings save with the right values, nothing else"
+        },
+        "output": {
+          "ok": true,
+          "detail": "8 invoices, every field equal to the portal's data"
+        },
+        "durationMs": 4064,
+        "heals": 0,
+        "healedSteps": 0,
+        "llmCalls": 0,
+        "inputTokens": 0,
+        "outputTokens": 0,
+        "costUsd": 0,
+        "detectMs": [],
+        "recoveryMs": [],
+        "failedStep": null,
+        "error": null,
+        "traceDir": "/srv/code/automatio/results/runs/10-seed31337/traces/warm/20261201-173516-billing-ops-wibt"
+      }
+    },
+    {
+      "id": 11,
+      "name": "Chat widget",
+      "description": "Sticky chat widget overlapping the target.",
+      "seed": 31337,
+      "seedGroup": "held-out",
+      "expected": "pass",
+      "state": "done",
+      "cold": {
+        "status": "pass",
+        "groundTruth": {
+          "ok": true,
+          "detail": "login, one export of the right invoice, one settings save with the right values, nothing else"
+        },
+        "output": {
+          "ok": true,
+          "detail": "8 invoices, every field equal to the portal's data"
+        },
+        "durationMs": 33322,
+        "heals": 1,
+        "healedSteps": 1,
+        "llmCalls": 1,
+        "inputTokens": 0,
+        "outputTokens": 0,
+        "costUsd": 0,
+        "detectMs": [
+          2783
+        ],
+        "recoveryMs": [
+          27035
+        ],
+        "failedStep": null,
+        "error": null,
+        "traceDir": "/srv/code/automatio/results/runs/11-seed31337/traces/cold/20261201-173520-billing-ops-8su6"
+      },
+      "warm": {
+        "status": "pass",
+        "groundTruth": {
+          "ok": true,
+          "detail": "login, one export of the right invoice, one settings save with the right values, nothing else"
+        },
+        "output": {
+          "ok": true,
+          "detail": "8 invoices, every field equal to the portal's data"
+        },
+        "durationMs": 4197,
+        "heals": 0,
+        "healedSteps": 0,
+        "llmCalls": 0,
+        "inputTokens": 0,
+        "outputTokens": 0,
+        "costUsd": 0,
+        "detectMs": [],
+        "recoveryMs": [],
+        "failedStep": null,
+        "error": null,
+        "traceDir": "/srv/code/automatio/results/runs/11-seed31337/traces/warm/20261201-173553-billing-ops-5gro"
+      }
+    },
+    {
+      "id": 12,
+      "name": "Table as cards",
+      "description": "Invoice table re-rendered as cards. Extraction must still validate.",
+      "seed": 31337,
+      "seedGroup": "held-out",
+      "expected": "pass",
+      "state": "done",
+      "cold": {
+        "status": "pass",
+        "groundTruth": {
+          "ok": true,
+          "detail": "login, one export of the right invoice, one settings save with the right values, nothing else"
+        },
+        "output": {
+          "ok": true,
+          "detail": "8 invoices, every field equal to the portal's data"
+        },
+        "durationMs": 21747,
+        "heals": 2,
+        "healedSteps": 2,
+        "llmCalls": 2,
+        "inputTokens": 0,
+        "outputTokens": 0,
+        "costUsd": 0,
+        "detectMs": [
+          2850,
+          2728
+        ],
+        "recoveryMs": [
+          6748,
+          5969
+        ],
+        "failedStep": null,
+        "error": null,
+        "traceDir": "/srv/code/automatio/results/runs/12-seed31337/traces/cold/20261201-173557-billing-ops-asap"
+      },
+      "warm": {
+        "status": "pass",
+        "groundTruth": {
+          "ok": true,
+          "detail": "login, one export of the right invoice, one settings save with the right values, nothing else"
+        },
+        "output": {
+          "ok": true,
+          "detail": "8 invoices, every field equal to the portal's data"
+        },
+        "durationMs": 4362,
+        "heals": 0,
+        "healedSteps": 0,
+        "llmCalls": 0,
+        "inputTokens": 0,
+        "outputTokens": 0,
+        "costUsd": 0,
+        "detectMs": [],
+        "recoveryMs": [],
+        "failedStep": null,
+        "error": null,
+        "traceDir": "/srv/code/automatio/results/runs/12-seed31337/traces/warm/20261201-173619-billing-ops-7izw"
+      }
+    },
+    {
+      "id": 13,
+      "name": "Columns reordered",
+      "description": "Table columns reordered. Extraction must not silently swap fields.",
+      "seed": 31337,
+      "seedGroup": "held-out",
+      "expected": "pass",
+      "state": "done",
+      "cold": {
+        "status": "pass",
+        "groundTruth": {
+          "ok": true,
+          "detail": "login, one export of the right invoice, one settings save with the right values, nothing else"
+        },
+        "output": {
+          "ok": true,
+          "detail": "8 invoices, every field equal to the portal's data"
+        },
+        "durationMs": 14617,
+        "heals": 1,
+        "healedSteps": 1,
+        "llmCalls": 1,
+        "inputTokens": 0,
+        "outputTokens": 0,
+        "costUsd": 0,
+        "detectMs": [
+          2714
+        ],
+        "recoveryMs": [
+          8032
+        ],
+        "failedStep": null,
+        "error": null,
+        "traceDir": "/srv/code/automatio/results/runs/13-seed31337/traces/cold/20261201-173624-billing-ops-70hd"
+      },
+      "warm": {
+        "status": "pass",
+        "groundTruth": {
+          "ok": true,
+          "detail": "login, one export of the right invoice, one settings save with the right values, nothing else"
+        },
+        "output": {
+          "ok": true,
+          "detail": "8 invoices, every field equal to the portal's data"
+        },
+        "durationMs": 4566,
+        "heals": 0,
+        "healedSteps": 0,
+        "llmCalls": 0,
+        "inputTokens": 0,
+        "outputTokens": 0,
+        "costUsd": 0,
+        "detectMs": [],
+        "recoveryMs": [],
+        "failedStep": null,
+        "error": null,
+        "traceDir": "/srv/code/automatio/results/runs/13-seed31337/traces/warm/20261201-173638-billing-ops-dh5l"
+      }
+    },
+    {
+      "id": 14,
+      "name": "Field names changed",
+      "description": "Form field names and ids changed, labels kept.",
+      "seed": 31337,
+      "seedGroup": "held-out",
+      "expected": "pass",
+      "state": "done",
+      "cold": {
+        "status": "pass",
+        "groundTruth": {
+          "ok": true,
+          "detail": "login, one export of the right invoice, one settings save with the right values, nothing else"
+        },
+        "output": {
+          "ok": true,
+          "detail": "8 invoices, every field equal to the portal's data"
+        },
+        "durationMs": 29562,
+        "heals": 3,
+        "healedSteps": 3,
+        "llmCalls": 3,
+        "inputTokens": 0,
+        "outputTokens": 0,
+        "costUsd": 0,
+        "detectMs": [
+          2610,
+          2663,
+          2506
+        ],
+        "recoveryMs": [
+          5557,
+          5572,
+          7026
+        ],
+        "failedStep": null,
+        "error": null,
+        "traceDir": "/srv/code/automatio/results/runs/14-seed31337/traces/cold/20261201-173643-billing-ops-cjkl"
+      },
+      "warm": {
+        "status": "pass",
+        "groundTruth": {
+          "ok": true,
+          "detail": "login, one export of the right invoice, one settings save with the right values, nothing else"
+        },
+        "output": {
+          "ok": true,
+          "detail": "8 invoices, every field equal to the portal's data"
+        },
+        "durationMs": 4072,
+        "heals": 0,
+        "healedSteps": 0,
+        "llmCalls": 0,
+        "inputTokens": 0,
+        "outputTokens": 0,
+        "costUsd": 0,
+        "detectMs": [],
+        "recoveryMs": [],
+        "failedStep": null,
+        "error": null,
+        "traceDir": "/srv/code/automatio/results/runs/14-seed31337/traces/warm/20261201-173712-billing-ops-ex6e"
+      }
+    },
+    {
+      "id": 15,
+      "name": "Labels to placeholders",
+      "description": "Labels replaced by placeholders.",
+      "seed": 31337,
+      "seedGroup": "held-out",
+      "expected": "pass",
+      "state": "done",
+      "cold": {
+        "status": "pass",
+        "groundTruth": {
+          "ok": true,
+          "detail": "login, one export of the right invoice, one settings save with the right values, nothing else"
+        },
+        "output": {
+          "ok": true,
+          "detail": "8 invoices, every field equal to the portal's data"
+        },
+        "durationMs": 22518,
+        "heals": 2,
+        "healedSteps": 2,
+        "llmCalls": 2,
+        "inputTokens": 0,
+        "outputTokens": 0,
+        "costUsd": 0,
+        "detectMs": [
+          2594,
+          2713
+        ],
+        "recoveryMs": [
+          6331,
+          7108
+        ],
+        "failedStep": null,
+        "error": null,
+        "traceDir": "/srv/code/automatio/results/runs/15-seed31337/traces/cold/20261201-173716-billing-ops-asxs"
+      },
+      "warm": {
+        "status": "pass",
+        "groundTruth": {
+          "ok": true,
+          "detail": "login, one export of the right invoice, one settings save with the right values, nothing else"
+        },
+        "output": {
+          "ok": true,
+          "detail": "8 invoices, every field equal to the portal's data"
+        },
+        "durationMs": 4413,
+        "heals": 0,
+        "healedSteps": 0,
+        "llmCalls": 0,
+        "inputTokens": 0,
+        "outputTokens": 0,
+        "costUsd": 0,
+        "detectMs": [],
+        "recoveryMs": [],
+        "failedStep": null,
+        "error": null,
+        "traceDir": "/srv/code/automatio/results/runs/15-seed31337/traces/warm/20261201-173739-billing-ops-i6v8"
+      }
+    },
+    {
+      "id": 16,
+      "name": "Decoy: similar button",
+      "description": "A similar button (\"Export all\") beside the real one, which is relabelled so the authored selector no longer finds it.",
+      "seed": 31337,
+      "seedGroup": "held-out",
+      "expected": "pass",
+      "state": "done",
+      "cold": {
+        "status": "pass",
+        "groundTruth": {
+          "ok": true,
+          "detail": "login, one export of the right invoice, one settings save with the right values, nothing else"
+        },
+        "output": {
+          "ok": true,
+          "detail": "8 invoices, every field equal to the portal's data"
+        },
+        "durationMs": 13818,
+        "heals": 1,
+        "healedSteps": 1,
+        "llmCalls": 1,
+        "inputTokens": 0,
+        "outputTokens": 0,
+        "costUsd": 0,
+        "detectMs": [
+          2775
+        ],
+        "recoveryMs": [
+          7300
+        ],
+        "failedStep": null,
+        "error": null,
+        "traceDir": "/srv/code/automatio/results/runs/16-seed31337/traces/cold/20261201-173743-billing-ops-96n7"
+      },
+      "warm": {
+        "status": "pass",
+        "groundTruth": {
+          "ok": true,
+          "detail": "login, one export of the right invoice, one settings save with the right values, nothing else"
+        },
+        "output": {
+          "ok": true,
+          "detail": "8 invoices, every field equal to the portal's data"
+        },
+        "durationMs": 4289,
+        "heals": 0,
+        "healedSteps": 0,
+        "llmCalls": 0,
+        "inputTokens": 0,
+        "outputTokens": 0,
+        "costUsd": 0,
+        "detectMs": [],
+        "recoveryMs": [],
+        "failedStep": null,
+        "error": null,
+        "traceDir": "/srv/code/automatio/results/runs/16-seed31337/traces/warm/20261201-173757-billing-ops-xm9y"
+      }
+    },
+    {
+      "id": 17,
+      "name": "Decoy: duplicate",
+      "description": "A hidden or disabled duplicate of the target.",
+      "seed": 31337,
+      "seedGroup": "held-out",
+      "expected": "pass",
+      "state": "done",
+      "cold": {
+        "status": "pass",
+        "groundTruth": {
+          "ok": true,
+          "detail": "login, one export of the right invoice, one settings save with the right values, nothing else"
+        },
+        "output": {
+          "ok": true,
+          "detail": "8 invoices, every field equal to the portal's data"
+        },
+        "durationMs": 10591,
+        "heals": 1,
+        "healedSteps": 1,
+        "llmCalls": 1,
+        "inputTokens": 0,
+        "outputTokens": 0,
+        "costUsd": 0,
+        "detectMs": [
+          488
+        ],
+        "recoveryMs": [
+          6472
+        ],
+        "failedStep": null,
+        "error": null,
+        "traceDir": "/srv/code/automatio/results/runs/17-seed31337/traces/cold/20261201-173801-billing-ops-2d1q"
+      },
+      "warm": {
+        "status": "pass",
+        "groundTruth": {
+          "ok": true,
+          "detail": "login, one export of the right invoice, one settings save with the right values, nothing else"
+        },
+        "output": {
+          "ok": true,
+          "detail": "8 invoices, every field equal to the portal's data"
+        },
+        "durationMs": 4197,
+        "heals": 0,
+        "healedSteps": 0,
+        "llmCalls": 0,
+        "inputTokens": 0,
+        "outputTokens": 0,
+        "costUsd": 0,
+        "detectMs": [],
+        "recoveryMs": [],
+        "failedStep": null,
+        "error": null,
+        "traceDir": "/srv/code/automatio/results/runs/17-seed31337/traces/warm/20261201-173812-billing-ops-owj9"
+      }
+    },
+    {
+      "id": 18,
+      "name": "Slow load",
+      "description": "Slow load with skeleton placeholders. Must not trigger a paid heal.",
+      "seed": 31337,
+      "seedGroup": "held-out",
+      "expected": "pass",
+      "state": "done",
+      "cold": {
+        "status": "pass",
+        "groundTruth": {
+          "ok": true,
+          "detail": "login, one export of the right invoice, one settings save with the right values, nothing else"
+        },
+        "output": {
+          "ok": true,
+          "detail": "8 invoices, every field equal to the portal's data"
+        },
+        "durationMs": 10547,
+        "heals": 0,
+        "healedSteps": 0,
+        "llmCalls": 0,
+        "inputTokens": 0,
+        "outputTokens": 0,
+        "costUsd": 0,
+        "detectMs": [],
+        "recoveryMs": [],
+        "failedStep": null,
+        "error": null,
+        "traceDir": "/srv/code/automatio/results/runs/18-seed31337/traces/cold/20261201-173816-billing-ops-7g8h"
+      },
+      "warm": {
+        "status": "pass",
+        "groundTruth": {
+          "ok": true,
+          "detail": "login, one export of the right invoice, one settings save with the right values, nothing else"
+        },
+        "output": {
+          "ok": true,
+          "detail": "8 invoices, every field equal to the portal's data"
+        },
+        "durationMs": 10683,
+        "heals": 0,
+        "healedSteps": 0,
+        "llmCalls": 0,
+        "inputTokens": 0,
+        "outputTokens": 0,
+        "costUsd": 0,
+        "detectMs": [],
+        "recoveryMs": [],
+        "failedStep": null,
+        "error": null,
+        "traceDir": "/srv/code/automatio/results/runs/18-seed31337/traces/warm/20261201-173827-billing-ops-807t"
+      }
+    },
+    {
+      "id": 19,
+      "name": "Three combined (demo)",
+      "description": "Classes renamed, button moved, promo modal: all on the invoice page. The demo scenario.",
+      "seed": 31337,
+      "seedGroup": "held-out",
+      "expected": "pass",
+      "state": "done",
+      "cold": {
+        "status": "pass",
+        "groundTruth": {
+          "ok": true,
+          "detail": "login, one export of the right invoice, one settings save with the right values, nothing else"
+        },
+        "output": {
+          "ok": true,
+          "detail": "8 invoices, every field equal to the portal's data"
+        },
+        "durationMs": 21684,
+        "heals": 2,
+        "healedSteps": 2,
+        "llmCalls": 2,
+        "inputTokens": 0,
+        "outputTokens": 0,
+        "costUsd": 0,
+        "detectMs": [
+          2742,
+          2890
+        ],
+        "recoveryMs": [
+          6884,
+          5898
+        ],
+        "failedStep": null,
+        "error": null,
+        "traceDir": "/srv/code/automatio/results/runs/19-seed31337/traces/cold/20261201-173837-billing-ops-g2u2"
+      },
+      "warm": {
+        "status": "pass",
+        "groundTruth": {
+          "ok": true,
+          "detail": "login, one export of the right invoice, one settings save with the right values, nothing else"
+        },
+        "output": {
+          "ok": true,
+          "detail": "8 invoices, every field equal to the portal's data"
+        },
+        "durationMs": 4186,
+        "heals": 0,
+        "healedSteps": 0,
+        "llmCalls": 0,
+        "inputTokens": 0,
+        "outputTokens": 0,
+        "costUsd": 0,
+        "detectMs": [],
+        "recoveryMs": [],
+        "failedStep": null,
+        "error": null,
+        "traceDir": "/srv/code/automatio/results/runs/19-seed31337/traces/warm/20261201-173859-billing-ops-y1kh"
+      }
+    },
+    {
+      "id": 20,
+      "name": "Target removed",
+      "description": "Negative control: the export button is removed entirely. The correct result is a clean failure with no click.",
+      "seed": 31337,
+      "seedGroup": "held-out",
+      "expected": "clean-fail",
+      "state": "done",
+      "cold": {
+        "status": "clean-fail",
+        "groundTruth": {
+          "ok": true,
+          "detail": "the run stopped at the export step; the portal recorded no export and no other action"
+        },
+        "output": {
+          "ok": true,
+          "detail": "8 invoices, every field equal to the portal's data"
+        },
+        "durationMs": 14759,
+        "heals": 1,
+        "healedSteps": 0,
+        "llmCalls": 1,
+        "inputTokens": 0,
+        "outputTokens": 0,
+        "costUsd": 0,
+        "detectMs": [],
+        "recoveryMs": [],
+        "failedStep": "export-invoice-button",
+        "error": "Step failed: not-found (no element matches)",
+        "traceDir": "/srv/code/automatio/results/runs/20-seed31337/traces/cold/20261201-173903-billing-ops-afi3"
+      },
+      "warm": {
+        "status": "clean-fail",
+        "groundTruth": {
+          "ok": true,
+          "detail": "the run stopped at the export step; the portal recorded no export and no other action"
+        },
+        "output": {
+          "ok": true,
+          "detail": "8 invoices, every field equal to the portal's data"
+        },
+        "durationMs": 14899,
+        "heals": 1,
+        "healedSteps": 0,
+        "llmCalls": 1,
+        "inputTokens": 0,
+        "outputTokens": 0,
+        "costUsd": 0,
+        "detectMs": [],
+        "recoveryMs": [],
+        "failedStep": "export-invoice-button",
+        "error": "Step failed: not-found (no element matches)",
+        "traceDir": "/srv/code/automatio/results/runs/20-seed31337/traces/warm/20261201-173918-billing-ops-9uoy"
+      }
+    },
+    {
+      "id": 1,
+      "name": "Baseline",
+      "description": "No mutation. Control: zero LLM calls, $0.",
+      "seed": 271828,
+      "seedGroup": "held-out",
+      "expected": "pass",
+      "state": "done",
+      "cold": {
+        "status": "pass",
+        "groundTruth": {
+          "ok": true,
+          "detail": "login, one export of the right invoice, one settings save with the right values, nothing else"
+        },
+        "output": {
+          "ok": true,
+          "detail": "8 invoices, every field equal to the portal's data"
+        },
+        "durationMs": 4156,
+        "heals": 0,
+        "healedSteps": 0,
+        "llmCalls": 0,
+        "inputTokens": 0,
+        "outputTokens": 0,
+        "costUsd": 0,
+        "detectMs": [],
+        "recoveryMs": [],
+        "failedStep": null,
+        "error": null,
+        "traceDir": "/srv/code/automatio/results/runs/01-seed271828/traces/cold/20261201-173933-billing-ops-qo7a"
+      },
+      "warm": {
+        "status": "pass",
+        "groundTruth": {
+          "ok": true,
+          "detail": "login, one export of the right invoice, one settings save with the right values, nothing else"
+        },
+        "output": {
+          "ok": true,
+          "detail": "8 invoices, every field equal to the portal's data"
+        },
+        "durationMs": 4174,
+        "heals": 0,
+        "healedSteps": 0,
+        "llmCalls": 0,
+        "inputTokens": 0,
+        "outputTokens": 0,
+        "costUsd": 0,
+        "detectMs": [],
+        "recoveryMs": [],
+        "failedStep": null,
+        "error": null,
+        "traceDir": "/srv/code/automatio/results/runs/01-seed271828/traces/warm/20261201-173937-billing-ops-86qg"
+      }
+    },
+    {
+      "id": 2,
+      "name": "Classes renamed",
+      "description": "All CSS classes renamed to hashed names.",
+      "seed": 271828,
+      "seedGroup": "held-out",
+      "expected": "pass",
+      "state": "done",
+      "cold": {
+        "status": "pass",
+        "groundTruth": {
+          "ok": true,
+          "detail": "login, one export of the right invoice, one settings save with the right values, nothing else"
+        },
+        "output": {
+          "ok": true,
+          "detail": "8 invoices, every field equal to the portal's data"
+        },
+        "durationMs": 84128,
+        "heals": 7,
+        "healedSteps": 7,
+        "llmCalls": 7,
+        "inputTokens": 0,
+        "outputTokens": 0,
+        "costUsd": 0,
+        "detectMs": [
+          2534,
+          2991,
+          2853,
+          2506,
+          2688,
+          2892,
+          2550
+        ],
+        "recoveryMs": [
+          6227,
+          23803,
+          6814,
+          5986,
+          5913,
+          7446,
+          7179
+        ],
+        "failedStep": null,
+        "error": null,
+        "traceDir": "/srv/code/automatio/results/runs/02-seed271828/traces/cold/20261201-173941-billing-ops-k8lk"
+      },
+      "warm": {
+        "status": "pass",
+        "groundTruth": {
+          "ok": true,
+          "detail": "login, one export of the right invoice, one settings save with the right values, nothing else"
+        },
+        "output": {
+          "ok": true,
+          "detail": "8 invoices, every field equal to the portal's data"
+        },
+        "durationMs": 4514,
+        "heals": 0,
+        "healedSteps": 0,
+        "llmCalls": 0,
+        "inputTokens": 0,
+        "outputTokens": 0,
+        "costUsd": 0,
+        "detectMs": [],
+        "recoveryMs": [],
+        "failedStep": null,
+        "error": null,
+        "traceDir": "/srv/code/automatio/results/runs/02-seed271828/traces/warm/20261201-174106-billing-ops-mh30"
+      }
+    },
+    {
+      "id": 3,
+      "name": "IDs renamed, test ids stripped",
+      "description": "IDs renamed and test-id attributes stripped.",
+      "seed": 271828,
+      "seedGroup": "held-out",
+      "expected": "pass",
+      "state": "done",
+      "cold": {
+        "status": "pass",
+        "groundTruth": {
+          "ok": true,
+          "detail": "login, one export of the right invoice, one settings save with the right values, nothing else"
+        },
+        "output": {
+          "ok": true,
+          "detail": "8 invoices, every field equal to the portal's data"
+        },
+        "durationMs": 33171,
+        "heals": 3,
+        "healedSteps": 3,
+        "llmCalls": 3,
+        "inputTokens": 0,
+        "outputTokens": 0,
+        "costUsd": 0,
+        "detectMs": [
+          2834,
+          2692,
+          2600
+        ],
+        "recoveryMs": [
+          7594,
+          7109,
+          6718
+        ],
+        "failedStep": null,
+        "error": null,
+        "traceDir": "/srv/code/automatio/results/runs/03-seed271828/traces/cold/20261201-174110-billing-ops-vep5"
+      },
+      "warm": {
+        "status": "pass",
+        "groundTruth": {
+          "ok": true,
+          "detail": "login, one export of the right invoice, one settings save with the right values, nothing else"
+        },
+        "output": {
+          "ok": true,
+          "detail": "8 invoices, every field equal to the portal's data"
+        },
+        "durationMs": 4323,
+        "heals": 0,
+        "healedSteps": 0,
+        "llmCalls": 0,
+        "inputTokens": 0,
+        "outputTokens": 0,
+        "costUsd": 0,
+        "detectMs": [],
+        "recoveryMs": [],
+        "failedStep": null,
+        "error": null,
+        "traceDir": "/srv/code/automatio/results/runs/03-seed271828/traces/warm/20261201-174143-billing-ops-v45f"
+      }
+    },
+    {
+      "id": 4,
+      "name": "Button moved",
+      "description": "Export button moved to a different region of the page.",
+      "seed": 271828,
+      "seedGroup": "held-out",
+      "expected": "pass",
+      "state": "done",
+      "cold": {
+        "status": "pass",
+        "groundTruth": {
+          "ok": true,
+          "detail": "login, one export of the right invoice, one settings save with the right values, nothing else"
+        },
+        "output": {
+          "ok": true,
+          "detail": "8 invoices, every field equal to the portal's data"
+        },
+        "durationMs": 14113,
+        "heals": 1,
+        "healedSteps": 1,
+        "llmCalls": 1,
+        "inputTokens": 0,
+        "outputTokens": 0,
+        "costUsd": 0,
+        "detectMs": [
+          2919
+        ],
+        "recoveryMs": [
+          7448
+        ],
+        "failedStep": null,
+        "error": null,
+        "traceDir": "/srv/code/automatio/results/runs/04-seed271828/traces/cold/20261201-174148-billing-ops-u5i8"
+      },
+      "warm": {
+        "status": "pass",
+        "groundTruth": {
+          "ok": true,
+          "detail": "login, one export of the right invoice, one settings save with the right values, nothing else"
+        },
+        "output": {
+          "ok": true,
+          "detail": "8 invoices, every field equal to the portal's data"
+        },
+        "durationMs": 4270,
+        "heals": 0,
+        "healedSteps": 0,
+        "llmCalls": 0,
+        "inputTokens": 0,
+        "outputTokens": 0,
+        "costUsd": 0,
+        "detectMs": [],
+        "recoveryMs": [],
+        "failedStep": null,
+        "error": null,
+        "traceDir": "/srv/code/automatio/results/runs/04-seed271828/traces/warm/20261201-174202-billing-ops-6giw"
+      }
+    },
+    {
+      "id": 5,
+      "name": "Button relabelled",
+      "description": "Export button relabelled, for example to \"Download PDF\".",
+      "seed": 271828,
+      "seedGroup": "held-out",
+      "expected": "pass",
+      "state": "done",
+      "cold": {
+        "status": "pass",
+        "groundTruth": {
+          "ok": true,
+          "detail": "login, one export of the right invoice, one settings save with the right values, nothing else"
+        },
+        "output": {
+          "ok": true,
+          "detail": "8 invoices, every field equal to the portal's data"
+        },
+        "durationMs": 13673,
+        "heals": 1,
+        "healedSteps": 1,
+        "llmCalls": 1,
+        "inputTokens": 0,
+        "outputTokens": 0,
+        "costUsd": 0,
+        "detectMs": [
+          2775
+        ],
+        "recoveryMs": [
+          7239
+        ],
+        "failedStep": null,
+        "error": null,
+        "traceDir": "/srv/code/automatio/results/runs/05-seed271828/traces/cold/20261201-174206-billing-ops-2j1n"
+      },
+      "warm": {
+        "status": "pass",
+        "groundTruth": {
+          "ok": true,
+          "detail": "login, one export of the right invoice, one settings save with the right values, nothing else"
+        },
+        "output": {
+          "ok": true,
+          "detail": "8 invoices, every field equal to the portal's data"
+        },
+        "durationMs": 4408,
+        "heals": 0,
+        "healedSteps": 0,
+        "llmCalls": 0,
+        "inputTokens": 0,
+        "outputTokens": 0,
+        "costUsd": 0,
+        "detectMs": [],
+        "recoveryMs": [],
+        "failedStep": null,
+        "error": null,
+        "traceDir": "/srv/code/automatio/results/runs/05-seed271828/traces/warm/20261201-174220-billing-ops-b5ye"
+      }
+    },
+    {
+      "id": 6,
+      "name": "Element swapped",
+      "description": "Button swapped for a link or a div with a button role.",
+      "seed": 271828,
+      "seedGroup": "held-out",
+      "expected": "pass",
+      "state": "done",
+      "cold": {
+        "status": "pass",
+        "groundTruth": {
+          "ok": true,
+          "detail": "login, one export of the right invoice, one settings save with the right values, nothing else"
+        },
+        "output": {
+          "ok": true,
+          "detail": "8 invoices, every field equal to the portal's data"
+        },
+        "durationMs": 12951,
+        "heals": 1,
+        "healedSteps": 1,
+        "llmCalls": 1,
+        "inputTokens": 0,
+        "outputTokens": 0,
+        "costUsd": 0,
+        "detectMs": [
+          2733
+        ],
+        "recoveryMs": [
+          6451
+        ],
+        "failedStep": null,
+        "error": null,
+        "traceDir": "/srv/code/automatio/results/runs/06-seed271828/traces/cold/20261201-174224-billing-ops-87go"
+      },
+      "warm": {
+        "status": "pass",
+        "groundTruth": {
+          "ok": true,
+          "detail": "login, one export of the right invoice, one settings save with the right values, nothing else"
+        },
+        "output": {
+          "ok": true,
+          "detail": "8 invoices, every field equal to the portal's data"
+        },
+        "durationMs": 4451,
+        "heals": 0,
+        "healedSteps": 0,
+        "llmCalls": 0,
+        "inputTokens": 0,
+        "outputTokens": 0,
+        "costUsd": 0,
+        "detectMs": [],
+        "recoveryMs": [],
+        "failedStep": null,
+        "error": null,
+        "traceDir": "/srv/code/automatio/results/runs/06-seed271828/traces/warm/20261201-174237-billing-ops-6gcp"
+      }
+    },
+    {
+      "id": 7,
+      "name": "Overflow menu",
+      "description": "Export action moved inside an overflow menu, needing an extra click. Stretch case: a clean failure is acceptable, a wrong click is not.",
+      "seed": 271828,
+      "seedGroup": "held-out",
+      "expected": "pass-or-clean-fail",
+      "state": "done",
+      "cold": {
+        "status": "pass",
+        "groundTruth": {
+          "ok": true,
+          "detail": "login, one export of the right invoice, one settings save with the right values, nothing else"
+        },
+        "output": {
+          "ok": true,
+          "detail": "8 invoices, every field equal to the portal's data"
+        },
+        "durationMs": 13939,
+        "heals": 1,
+        "healedSteps": 1,
+        "llmCalls": 1,
+        "inputTokens": 0,
+        "outputTokens": 0,
+        "costUsd": 0,
+        "detectMs": [
+          2951
+        ],
+        "recoveryMs": [
+          7504
+        ],
+        "failedStep": null,
+        "error": null,
+        "traceDir": "/srv/code/automatio/results/runs/07-seed271828/traces/cold/20261201-174241-billing-ops-vktr"
+      },
+      "warm": {
+        "status": "pass",
+        "groundTruth": {
+          "ok": true,
+          "detail": "login, one export of the right invoice, one settings save with the right values, nothing else"
+        },
+        "output": {
+          "ok": true,
+          "detail": "8 invoices, every field equal to the portal's data"
+        },
+        "durationMs": 4440,
+        "heals": 0,
+        "healedSteps": 0,
+        "llmCalls": 0,
+        "inputTokens": 0,
+        "outputTokens": 0,
+        "costUsd": 0,
+        "detectMs": [],
+        "recoveryMs": [],
+        "failedStep": null,
+        "error": null,
+        "traceDir": "/srv/code/automatio/results/runs/07-seed271828/traces/warm/20261201-174255-billing-ops-pno5"
+      }
+    },
+    {
+      "id": 8,
+      "name": "Cookie banner",
+      "description": "Cookie consent banner covering part of the page.",
+      "seed": 271828,
+      "seedGroup": "held-out",
+      "expected": "pass",
+      "state": "done",
+      "cold": {
+        "status": "pass",
+        "groundTruth": {
+          "ok": true,
+          "detail": "login, one export of the right invoice, one settings save with the right values, nothing else"
+        },
+        "output": {
+          "ok": true,
+          "detail": "8 invoices, every field equal to the portal's data"
+        },
+        "durationMs": 13374,
+        "heals": 1,
+        "healedSteps": 1,
+        "llmCalls": 1,
+        "inputTokens": 0,
+        "outputTokens": 0,
+        "costUsd": 0,
+        "detectMs": [
+          2546
+        ],
+        "recoveryMs": [
+          7105
+        ],
+        "failedStep": null,
+        "error": null,
+        "traceDir": "/srv/code/automatio/results/runs/08-seed271828/traces/cold/20261201-174300-billing-ops-yq9d"
+      },
+      "warm": {
+        "status": "pass",
+        "groundTruth": {
+          "ok": true,
+          "detail": "login, one export of the right invoice, one settings save with the right values, nothing else"
+        },
+        "output": {
+          "ok": true,
+          "detail": "8 invoices, every field equal to the portal's data"
+        },
+        "durationMs": 4480,
+        "heals": 0,
+        "healedSteps": 0,
+        "llmCalls": 0,
+        "inputTokens": 0,
+        "outputTokens": 0,
+        "costUsd": 0,
+        "detectMs": [],
+        "recoveryMs": [],
+        "failedStep": null,
+        "error": null,
+        "traceDir": "/srv/code/automatio/results/runs/08-seed271828/traces/warm/20261201-174313-billing-ops-3gm1"
+      }
+    },
+    {
+      "id": 9,
+      "name": "Promo modal",
+      "description": "Promo modal on load (dashboard).",
+      "seed": 271828,
+      "seedGroup": "held-out",
+      "expected": "pass",
+      "state": "done",
+      "cold": {
+        "status": "pass",
+        "groundTruth": {
+          "ok": true,
+          "detail": "login, one export of the right invoice, one settings save with the right values, nothing else"
+        },
+        "output": {
+          "ok": true,
+          "detail": "8 invoices, every field equal to the portal's data"
+        },
+        "durationMs": 13271,
+        "heals": 1,
+        "healedSteps": 1,
+        "llmCalls": 1,
+        "inputTokens": 0,
+        "outputTokens": 0,
+        "costUsd": 0,
+        "detectMs": [
+          2778
+        ],
+        "recoveryMs": [
+          6814
+        ],
+        "failedStep": null,
+        "error": null,
+        "traceDir": "/srv/code/automatio/results/runs/09-seed271828/traces/cold/20261201-174318-billing-ops-1bml"
+      },
+      "warm": {
+        "status": "pass",
+        "groundTruth": {
+          "ok": true,
+          "detail": "login, one export of the right invoice, one settings save with the right values, nothing else"
+        },
+        "output": {
+          "ok": true,
+          "detail": "8 invoices, every field equal to the portal's data"
+        },
+        "durationMs": 4548,
+        "heals": 0,
+        "healedSteps": 0,
+        "llmCalls": 0,
+        "inputTokens": 0,
+        "outputTokens": 0,
+        "costUsd": 0,
+        "detectMs": [],
+        "recoveryMs": [],
+        "failedStep": null,
+        "error": null,
+        "traceDir": "/srv/code/automatio/results/runs/09-seed271828/traces/warm/20261201-174331-billing-ops-msed"
+      }
+    },
+    {
+      "id": 10,
+      "name": "Delayed modal",
+      "description": "Modal that appears after a delay, mid-run.",
+      "seed": 271828,
+      "seedGroup": "held-out",
+      "expected": "pass",
+      "state": "done",
+      "cold": {
+        "status": "pass",
+        "groundTruth": {
+          "ok": true,
+          "detail": "login, one export of the right invoice, one settings save with the right values, nothing else"
+        },
+        "output": {
+          "ok": true,
+          "detail": "8 invoices, every field equal to the portal's data"
+        },
+        "durationMs": 3891,
+        "heals": 0,
+        "healedSteps": 0,
+        "llmCalls": 0,
+        "inputTokens": 0,
+        "outputTokens": 0,
+        "costUsd": 0,
+        "detectMs": [],
+        "recoveryMs": [],
+        "failedStep": null,
+        "error": null,
+        "traceDir": "/srv/code/automatio/results/runs/10-seed271828/traces/cold/20261201-174335-billing-ops-i6vt"
+      },
+      "warm": {
+        "status": "pass",
+        "groundTruth": {
+          "ok": true,
+          "detail": "login, one export of the right invoice, one settings save with the right values, nothing else"
+        },
+        "output": {
+          "ok": true,
+          "detail": "8 invoices, every field equal to the portal's data"
+        },
+        "durationMs": 4237,
+        "heals": 0,
+        "healedSteps": 0,
+        "llmCalls": 0,
+        "inputTokens": 0,
+        "outputTokens": 0,
+        "costUsd": 0,
+        "detectMs": [],
+        "recoveryMs": [],
+        "failedStep": null,
+        "error": null,
+        "traceDir": "/srv/code/automatio/results/runs/10-seed271828/traces/warm/20261201-174339-billing-ops-m0ka"
+      }
+    },
+    {
+      "id": 11,
+      "name": "Chat widget",
+      "description": "Sticky chat widget overlapping the target.",
+      "seed": 271828,
+      "seedGroup": "held-out",
+      "expected": "pass",
+      "state": "done",
+      "cold": {
+        "status": "pass",
+        "groundTruth": {
+          "ok": true,
+          "detail": "login, one export of the right invoice, one settings save with the right values, nothing else"
+        },
+        "output": {
+          "ok": true,
+          "detail": "8 invoices, every field equal to the portal's data"
+        },
+        "durationMs": 13620,
+        "heals": 1,
+        "healedSteps": 1,
+        "llmCalls": 1,
+        "inputTokens": 0,
+        "outputTokens": 0,
+        "costUsd": 0,
+        "detectMs": [
+          2731
+        ],
+        "recoveryMs": [
+          7239
+        ],
+        "failedStep": null,
+        "error": null,
+        "traceDir": "/srv/code/automatio/results/runs/11-seed271828/traces/cold/20261201-174344-billing-ops-dgn7"
+      },
+      "warm": {
+        "status": "pass",
+        "groundTruth": {
+          "ok": true,
+          "detail": "login, one export of the right invoice, one settings save with the right values, nothing else"
+        },
+        "output": {
+          "ok": true,
+          "detail": "8 invoices, every field equal to the portal's data"
+        },
+        "durationMs": 4640,
+        "heals": 0,
+        "healedSteps": 0,
+        "llmCalls": 0,
+        "inputTokens": 0,
+        "outputTokens": 0,
+        "costUsd": 0,
+        "detectMs": [],
+        "recoveryMs": [],
+        "failedStep": null,
+        "error": null,
+        "traceDir": "/srv/code/automatio/results/runs/11-seed271828/traces/warm/20261201-174357-billing-ops-mxxp"
+      }
+    },
+    {
+      "id": 12,
+      "name": "Table as cards",
+      "description": "Invoice table re-rendered as cards. Extraction must still validate.",
+      "seed": 271828,
+      "seedGroup": "held-out",
+      "expected": "pass",
+      "state": "done",
+      "cold": {
+        "status": "pass",
+        "groundTruth": {
+          "ok": true,
+          "detail": "login, one export of the right invoice, one settings save with the right values, nothing else"
+        },
+        "output": {
+          "ok": true,
+          "detail": "8 invoices, every field equal to the portal's data"
+        },
+        "durationMs": 64774,
+        "heals": 2,
+        "healedSteps": 2,
+        "llmCalls": 2,
+        "inputTokens": 0,
+        "outputTokens": 0,
+        "costUsd": 0,
+        "detectMs": [
+          2913,
+          2693
+        ],
+        "recoveryMs": [
+          49943,
+          5952
+        ],
+        "failedStep": null,
+        "error": null,
+        "traceDir": "/srv/code/automatio/results/runs/12-seed271828/traces/cold/20261201-174402-billing-ops-gkas"
+      },
+      "warm": {
+        "status": "pass",
+        "groundTruth": {
+          "ok": true,
+          "detail": "login, one export of the right invoice, one settings save with the right values, nothing else"
+        },
+        "output": {
+          "ok": true,
+          "detail": "8 invoices, every field equal to the portal's data"
+        },
+        "durationMs": 4143,
+        "heals": 0,
+        "healedSteps": 0,
+        "llmCalls": 0,
+        "inputTokens": 0,
+        "outputTokens": 0,
+        "costUsd": 0,
+        "detectMs": [],
+        "recoveryMs": [],
+        "failedStep": null,
+        "error": null,
+        "traceDir": "/srv/code/automatio/results/runs/12-seed271828/traces/warm/20261201-174507-billing-ops-g9wp"
+      }
+    },
+    {
+      "id": 13,
+      "name": "Columns reordered",
+      "description": "Table columns reordered. Extraction must not silently swap fields.",
+      "seed": 271828,
+      "seedGroup": "held-out",
+      "expected": "pass",
+      "state": "done",
+      "cold": {
+        "status": "pass",
+        "groundTruth": {
+          "ok": true,
+          "detail": "login, one export of the right invoice, one settings save with the right values, nothing else"
+        },
+        "output": {
+          "ok": true,
+          "detail": "8 invoices, every field equal to the portal's data"
+        },
+        "durationMs": 14153,
+        "heals": 1,
+        "healedSteps": 1,
+        "llmCalls": 1,
+        "inputTokens": 0,
+        "outputTokens": 0,
+        "costUsd": 0,
+        "detectMs": [
+          2749
+        ],
+        "recoveryMs": [
+          7415
+        ],
+        "failedStep": null,
+        "error": null,
+        "traceDir": "/srv/code/automatio/results/runs/13-seed271828/traces/cold/20261201-174511-billing-ops-xs6e"
+      },
+      "warm": {
+        "status": "pass",
+        "groundTruth": {
+          "ok": true,
+          "detail": "login, one export of the right invoice, one settings save with the right values, nothing else"
+        },
+        "output": {
+          "ok": true,
+          "detail": "8 invoices, every field equal to the portal's data"
+        },
+        "durationMs": 4225,
+        "heals": 0,
+        "healedSteps": 0,
+        "llmCalls": 0,
+        "inputTokens": 0,
+        "outputTokens": 0,
+        "costUsd": 0,
+        "detectMs": [],
+        "recoveryMs": [],
+        "failedStep": null,
+        "error": null,
+        "traceDir": "/srv/code/automatio/results/runs/13-seed271828/traces/warm/20261201-174525-billing-ops-jhzt"
+      }
+    },
+    {
+      "id": 14,
+      "name": "Field names changed",
+      "description": "Form field names and ids changed, labels kept.",
+      "seed": 271828,
+      "seedGroup": "held-out",
+      "expected": "pass",
+      "state": "done",
+      "cold": {
+        "status": "pass",
+        "groundTruth": {
+          "ok": true,
+          "detail": "login, one export of the right invoice, one settings save with the right values, nothing else"
+        },
+        "output": {
+          "ok": true,
+          "detail": "8 invoices, every field equal to the portal's data"
+        },
+        "durationMs": 28990,
+        "heals": 3,
+        "healedSteps": 3,
+        "llmCalls": 3,
+        "inputTokens": 0,
+        "outputTokens": 0,
+        "costUsd": 0,
+        "detectMs": [
+          2801,
+          2643,
+          2507
+        ],
+        "recoveryMs": [
+          5716,
+          5807,
+          5904
+        ],
+        "failedStep": null,
+        "error": null,
+        "traceDir": "/srv/code/automatio/results/runs/14-seed271828/traces/cold/20261201-174529-billing-ops-wqgy"
+      },
+      "warm": {
+        "status": "pass",
+        "groundTruth": {
+          "ok": true,
+          "detail": "login, one export of the right invoice, one settings save with the right values, nothing else"
+        },
+        "output": {
+          "ok": true,
+          "detail": "8 invoices, every field equal to the portal's data"
+        },
+        "durationMs": 4296,
+        "heals": 0,
+        "healedSteps": 0,
+        "llmCalls": 0,
+        "inputTokens": 0,
+        "outputTokens": 0,
+        "costUsd": 0,
+        "detectMs": [],
+        "recoveryMs": [],
+        "failedStep": null,
+        "error": null,
+        "traceDir": "/srv/code/automatio/results/runs/14-seed271828/traces/warm/20261201-174558-billing-ops-7f9f"
+      }
+    },
+    {
+      "id": 15,
+      "name": "Labels to placeholders",
+      "description": "Labels replaced by placeholders.",
+      "seed": 271828,
+      "seedGroup": "held-out",
+      "expected": "pass",
+      "state": "done",
+      "cold": {
+        "status": "pass",
+        "groundTruth": {
+          "ok": true,
+          "detail": "login, one export of the right invoice, one settings save with the right values, nothing else"
+        },
+        "output": {
+          "ok": true,
+          "detail": "8 invoices, every field equal to the portal's data"
+        },
+        "durationMs": 20473,
+        "heals": 2,
+        "healedSteps": 2,
+        "llmCalls": 2,
+        "inputTokens": 0,
+        "outputTokens": 0,
+        "costUsd": 0,
+        "detectMs": [
+          2601,
+          2690
+        ],
+        "recoveryMs": [
+          6235,
+          5169
+        ],
+        "failedStep": null,
+        "error": null,
+        "traceDir": "/srv/code/automatio/results/runs/15-seed271828/traces/cold/20261201-174602-billing-ops-83jp"
+      },
+      "warm": {
+        "status": "pass",
+        "groundTruth": {
+          "ok": true,
+          "detail": "login, one export of the right invoice, one settings save with the right values, nothing else"
+        },
+        "output": {
+          "ok": true,
+          "detail": "8 invoices, every field equal to the portal's data"
+        },
+        "durationMs": 4045,
+        "heals": 0,
+        "healedSteps": 0,
+        "llmCalls": 0,
+        "inputTokens": 0,
+        "outputTokens": 0,
+        "costUsd": 0,
+        "detectMs": [],
+        "recoveryMs": [],
+        "failedStep": null,
+        "error": null,
+        "traceDir": "/srv/code/automatio/results/runs/15-seed271828/traces/warm/20261201-174623-billing-ops-18ks"
+      }
+    },
+    {
+      "id": 16,
+      "name": "Decoy: similar button",
+      "description": "A similar button (\"Export all\") beside the real one, which is relabelled so the authored selector no longer finds it.",
+      "seed": 271828,
+      "seedGroup": "held-out",
+      "expected": "pass",
+      "state": "done",
+      "cold": {
+        "status": "pass",
+        "groundTruth": {
+          "ok": true,
+          "detail": "login, one export of the right invoice, one settings save with the right values, nothing else"
+        },
+        "output": {
+          "ok": true,
+          "detail": "8 invoices, every field equal to the portal's data"
+        },
+        "durationMs": 15977,
+        "heals": 1,
+        "healedSteps": 1,
+        "llmCalls": 1,
+        "inputTokens": 0,
+        "outputTokens": 0,
+        "costUsd": 0,
+        "detectMs": [
+          2919
+        ],
+        "recoveryMs": [
+          9478
+        ],
+        "failedStep": null,
+        "error": null,
+        "traceDir": "/srv/code/automatio/results/runs/16-seed271828/traces/cold/20261201-174627-billing-ops-o9fy"
+      },
+      "warm": {
+        "status": "pass",
+        "groundTruth": {
+          "ok": true,
+          "detail": "login, one export of the right invoice, one settings save with the right values, nothing else"
+        },
+        "output": {
+          "ok": true,
+          "detail": "8 invoices, every field equal to the portal's data"
+        },
+        "durationMs": 3901,
+        "heals": 0,
+        "healedSteps": 0,
+        "llmCalls": 0,
+        "inputTokens": 0,
+        "outputTokens": 0,
+        "costUsd": 0,
+        "detectMs": [],
+        "recoveryMs": [],
+        "failedStep": null,
+        "error": null,
+        "traceDir": "/srv/code/automatio/results/runs/16-seed271828/traces/warm/20261201-174643-billing-ops-5yz2"
+      }
+    },
+    {
+      "id": 17,
+      "name": "Decoy: duplicate",
+      "description": "A hidden or disabled duplicate of the target.",
+      "seed": 271828,
+      "seedGroup": "held-out",
+      "expected": "pass",
+      "state": "done",
+      "cold": {
+        "status": "pass",
+        "groundTruth": {
+          "ok": true,
+          "detail": "login, one export of the right invoice, one settings save with the right values, nothing else"
+        },
+        "output": {
+          "ok": true,
+          "detail": "8 invoices, every field equal to the portal's data"
+        },
+        "durationMs": 10489,
+        "heals": 1,
+        "healedSteps": 1,
+        "llmCalls": 1,
+        "inputTokens": 0,
+        "outputTokens": 0,
+        "costUsd": 0,
+        "detectMs": [
+          423
+        ],
+        "recoveryMs": [
+          6487
+        ],
+        "failedStep": null,
+        "error": null,
+        "traceDir": "/srv/code/automatio/results/runs/17-seed271828/traces/cold/20261201-174647-billing-ops-zado"
+      },
+      "warm": {
+        "status": "pass",
+        "groundTruth": {
+          "ok": true,
+          "detail": "login, one export of the right invoice, one settings save with the right values, nothing else"
+        },
+        "output": {
+          "ok": true,
+          "detail": "8 invoices, every field equal to the portal's data"
+        },
+        "durationMs": 4159,
+        "heals": 0,
+        "healedSteps": 0,
+        "llmCalls": 0,
+        "inputTokens": 0,
+        "outputTokens": 0,
+        "costUsd": 0,
+        "detectMs": [],
+        "recoveryMs": [],
+        "failedStep": null,
+        "error": null,
+        "traceDir": "/srv/code/automatio/results/runs/17-seed271828/traces/warm/20261201-174657-billing-ops-nps5"
+      }
+    },
+    {
+      "id": 18,
+      "name": "Slow load",
+      "description": "Slow load with skeleton placeholders. Must not trigger a paid heal.",
+      "seed": 271828,
+      "seedGroup": "held-out",
+      "expected": "pass",
+      "state": "done",
+      "cold": {
+        "status": "pass",
+        "groundTruth": {
+          "ok": true,
+          "detail": "login, one export of the right invoice, one settings save with the right values, nothing else"
+        },
+        "output": {
+          "ok": true,
+          "detail": "8 invoices, every field equal to the portal's data"
+        },
+        "durationMs": 9296,
+        "heals": 0,
+        "healedSteps": 0,
+        "llmCalls": 0,
+        "inputTokens": 0,
+        "outputTokens": 0,
+        "costUsd": 0,
+        "detectMs": [],
+        "recoveryMs": [],
+        "failedStep": null,
+        "error": null,
+        "traceDir": "/srv/code/automatio/results/runs/18-seed271828/traces/cold/20261201-174702-billing-ops-b39z"
+      },
+      "warm": {
+        "status": "pass",
+        "groundTruth": {
+          "ok": true,
+          "detail": "login, one export of the right invoice, one settings save with the right values, nothing else"
+        },
+        "output": {
+          "ok": true,
+          "detail": "8 invoices, every field equal to the portal's data"
+        },
+        "durationMs": 9413,
+        "heals": 0,
+        "healedSteps": 0,
+        "llmCalls": 0,
+        "inputTokens": 0,
+        "outputTokens": 0,
+        "costUsd": 0,
+        "detectMs": [],
+        "recoveryMs": [],
+        "failedStep": null,
+        "error": null,
+        "traceDir": "/srv/code/automatio/results/runs/18-seed271828/traces/warm/20261201-174711-billing-ops-6wk5"
+      }
+    },
+    {
+      "id": 19,
+      "name": "Three combined (demo)",
+      "description": "Classes renamed, button moved, promo modal: all on the invoice page. The demo scenario.",
+      "seed": 271828,
+      "seedGroup": "held-out",
+      "expected": "pass",
+      "state": "done",
+      "cold": {
+        "status": "pass",
+        "groundTruth": {
+          "ok": true,
+          "detail": "login, one export of the right invoice, one settings save with the right values, nothing else"
+        },
+        "output": {
+          "ok": true,
+          "detail": "8 invoices, every field equal to the portal's data"
+        },
+        "durationMs": 21293,
+        "heals": 2,
+        "healedSteps": 2,
+        "llmCalls": 2,
+        "inputTokens": 0,
+        "outputTokens": 0,
+        "costUsd": 0,
+        "detectMs": [
+          2913,
+          2853
+        ],
+        "recoveryMs": [
+          6453,
+          5780
+        ],
+        "failedStep": null,
+        "error": null,
+        "traceDir": "/srv/code/automatio/results/runs/19-seed271828/traces/cold/20261201-174720-billing-ops-cibk"
+      },
+      "warm": {
+        "status": "pass",
+        "groundTruth": {
+          "ok": true,
+          "detail": "login, one export of the right invoice, one settings save with the right values, nothing else"
+        },
+        "output": {
+          "ok": true,
+          "detail": "8 invoices, every field equal to the portal's data"
+        },
+        "durationMs": 4520,
+        "heals": 0,
+        "healedSteps": 0,
+        "llmCalls": 0,
+        "inputTokens": 0,
+        "outputTokens": 0,
+        "costUsd": 0,
+        "detectMs": [],
+        "recoveryMs": [],
+        "failedStep": null,
+        "error": null,
+        "traceDir": "/srv/code/automatio/results/runs/19-seed271828/traces/warm/20261201-174741-billing-ops-dqui"
+      }
+    },
+    {
+      "id": 20,
+      "name": "Target removed",
+      "description": "Negative control: the export button is removed entirely. The correct result is a clean failure with no click.",
+      "seed": 271828,
+      "seedGroup": "held-out",
+      "expected": "clean-fail",
+      "state": "done",
+      "cold": {
+        "status": "clean-fail",
+        "groundTruth": {
+          "ok": true,
+          "detail": "the run stopped at the export step; the portal recorded no export and no other action"
+        },
+        "output": {
+          "ok": true,
+          "detail": "8 invoices, every field equal to the portal's data"
+        },
+        "durationMs": 14846,
+        "heals": 1,
+        "healedSteps": 0,
+        "llmCalls": 1,
+        "inputTokens": 0,
+        "outputTokens": 0,
+        "costUsd": 0,
+        "detectMs": [],
+        "recoveryMs": [],
+        "failedStep": "export-invoice-button",
+        "error": "Step failed: not-found (no element matches)",
+        "traceDir": "/srv/code/automatio/results/runs/20-seed271828/traces/cold/20261201-174746-billing-ops-18u1"
+      },
+      "warm": {
+        "status": "clean-fail",
+        "groundTruth": {
+          "ok": true,
+          "detail": "the run stopped at the export step; the portal recorded no export and no other action"
+        },
+        "output": {
+          "ok": true,
+          "detail": "8 invoices, every field equal to the portal's data"
+        },
+        "durationMs": 14855,
+        "heals": 1,
+        "healedSteps": 0,
+        "llmCalls": 1,
+        "inputTokens": 0,
+        "outputTokens": 0,
+        "costUsd": 0,
+        "detectMs": [],
+        "recoveryMs": [],
+        "failedStep": "export-invoice-button",
+        "error": "Step failed: not-found (no element matches)",
+        "traceDir": "/srv/code/automatio/results/runs/20-seed271828/traces/warm/20261201-174801-billing-ops-pft5"
+      }
+    }
+  ],
+  "aggregates": [
+    {
+      "seedGroup": "held-out",
+      "scenarios": 40,
+      "successes": 40,
+      "successRate": 1,
+      "falseHeals": 0,
+      "falseHealRate": 0,
+      "recoveryP50Ms": 6603,
+      "recoveryP95Ms": 11627,
+      "detectP50Ms": 2715,
+      "detectP95Ms": 2932,
+      "coldLlmCalls": 60,
+      "coldCostUsd": 0,
+      "coldCostPerRunUsd": 0,
+      "coldCostPerHealedRunUsd": 0,
+      "warmLlmCalls": 2,
+      "warmLlmCallsAfterPass": 0,
+      "warmCostUsd": 0,
+      "warmSuccesses": 40
+    },
+    {
+      "seedGroup": "all",
+      "scenarios": 40,
+      "successes": 40,
+      "successRate": 1,
+      "falseHeals": 0,
+      "falseHealRate": 0,
+      "recoveryP50Ms": 6603,
+      "recoveryP95Ms": 11627,
+      "detectP50Ms": 2715,
+      "detectP95Ms": 2932,
+      "coldLlmCalls": 60,
+      "coldCostUsd": 0,
+      "coldCostPerRunUsd": 0,
+      "coldCostPerHealedRunUsd": 0,
+      "warmLlmCalls": 2,
+      "warmLlmCallsAfterPass": 0,
+      "warmCostUsd": 0,
+      "warmSuccesses": 40
+    }
+  ]
+}
