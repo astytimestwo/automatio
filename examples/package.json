@@ -1,0 +1,10 @@
+{
+  "name": "selfheal-examples",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@selfheal/chaos": "0.1.0",
+    "selfheal": "0.1.0",
+    "zod": "^4.6.7"
+  }
+}

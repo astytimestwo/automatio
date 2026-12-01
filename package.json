@@ -1,0 +1,35 @@
+{
+  "name": "selfheal-monorepo",
+  "private": true,
+  "type": "module",
+  "workspaces": [
+    "packages/protocol",
+    "packages/core",
+    "packages/debugger",
+    "packages/chaos",
+    "examples"
+  ],
+  "engines": {
+    "node": ">=22.18"
+  },
+  "scripts": {
+    "build": "tsc -b && npm run -w @selfheal/debugger build:ui",
+    "typecheck": "tsc -b",
+    "clean": "node scripts/clean.mjs",
+    "test": "npm run build && node --test \"packages/*/test/**/*.test.ts\"",
+    "test:unit": "node --test \"packages/*/test/**/*.test.ts\"",
+    "env-check": "node scripts/env-check.ts",
+    "portal": "node packages/chaos/dist/cli.js portal",
+    "chaos": "node packages/chaos/dist/cli.js run",
+    "demo": "node packages/chaos/dist/cli.js demo",
+    "demo:reset": "node packages/chaos/dist/cli.js reset",
+    "rename": "node scripts/rename.mjs"
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "@types/ws": "^8.18.0",
+    "esbuild": "^0.28.2",
+    "playwright": "1.65.1",
+    "typescript": "^7.0.2"
+  }
+}

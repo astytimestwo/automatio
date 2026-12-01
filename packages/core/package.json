@@ -1,0 +1,24 @@
+{
+  "name": "selfheal",
+  "version": "0.1.0",
+  "description": "Self-healing browser automation: scripts run on ordinary selectors, an LLM repairs a step only when it fails, and the repair is cached.",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": { "types": "./dist/index.d.ts", "default": "./dist/index.js" },
+    "./testing": { "types": "./dist/testing.d.ts", "default": "./dist/testing.js" }
+  },
+  "files": ["dist"],
+  "dependencies": {
+    "@google/genai": "^3.6.1",
+    "@selfheal/protocol": "0.1.0",
+    "zod": "^4.6.7"
+  },
+  "peerDependencies": {
+    "playwright-core": ">=1.49"
+  },
+  "peerDependenciesMeta": {
+    "playwright-core": { "optional": true }
+  }
+}

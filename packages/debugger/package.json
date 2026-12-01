@@ -1,0 +1,26 @@
+{
+  "name": "@selfheal/debugger",
+  "version": "0.1.0",
+  "description": "Local live debugger for selfheal: live browser view, heal inspector, human takeover and trace replay.",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": { "types": "./dist/index.d.ts", "default": "./dist/index.js" }
+  },
+  "bin": {
+    "selfheal": "./dist/cli.js"
+  },
+  "files": ["dist"],
+  "scripts": {
+    "build:ui": "node ui/build.mjs"
+  },
+  "dependencies": {
+    "@selfheal/protocol": "0.1.0",
+    "ws": "^8.23.1",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "preact": "^11.2.0"
+  }
+}

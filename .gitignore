@@ -1,0 +1,10 @@
+node_modules/
+dist/
+*.tsbuildinfo
+.selfheal/traces/
+.chaos/
+.playwright-mcp/
+.env
+.env.*
+*.log
+/tmp/

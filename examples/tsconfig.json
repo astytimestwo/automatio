@@ -1,0 +1,6 @@
+{
+  "extends": "../tsconfig.base.json",
+  "compilerOptions": { "noEmit": true, "composite": false, "declaration": false, "declarationMap": false, "sourceMap": false, "rootDir": "." },
+  "include": ["*.ts"],
+  "references": [{ "path": "../packages/core" }, { "path": "../packages/chaos" }]
+}
