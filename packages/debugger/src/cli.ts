@@ -15,6 +15,11 @@ const HELP = `${BRAND.name} — live debugger
   ${BRAND.name} trace <trace directory> [--port N] [--open]
       Open a saved run and scrub through it.
 
+  ${BRAND.name} mcp
+      Serve the Model Context Protocol on standard input and output, so an AI coding
+      agent can run scripts, read traces and heals, and review the selector cache.
+      Register it in your agent, for example:  claude mcp add ${BRAND.name} -- npx ${BRAND.name} mcp
+
 The UI is served on 127.0.0.1 only and needs the token in the printed URL.`;
 
 function option(args: string[], name: string): string | undefined {
@@ -73,6 +78,11 @@ async function main(): Promise<void> {
     console.log(`${BRAND.title} trace viewer: ${url}\nCtrl+C to stop.`);
     if (args.includes('--open')) openInBrowser(url);
     process.on('SIGINT', () => void handle.close().then(() => process.exit(0)));
+    return;
+  }
+  if (command === 'mcp') {
+    const { serveMcp } = await import('./mcp.ts');
+    await serveMcp({ cwd: process.cwd() });
     return;
   }
   console.log(HELP);

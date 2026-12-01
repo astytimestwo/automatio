@@ -306,6 +306,12 @@ export class Extractor {
       const finalRead = last as ReadOutcome | null;
       if (healed.ok && finalRead?.ok && healed.record) {
         const record = healed.record;
+        const shown = healed.rows ?? Object.values(healed.fields)[0] ?? null;
+        const approved = shown === null ? true : await session.approveHeal({ stepKey: step.key, intent: step.intent, action: 'extract', authored: describeLocator(rowsAuthored), locator: shown, fragile: healed.fragile, reason: record.reason, confidence: record.confidence, costUsd: record.costUsd, provider: record.provider, model: record.model });
+        if (!approved) {
+          session.log('info', 'The approveHeal hook declined: the repaired extraction is used for this run only.', step.index);
+          return { data: finalRead.data, healed: true, resolvedBy: 'heal', detectMs, recoveryMs: Date.now() - step.startedAt - detectMs };
+        }
         const base = { healedAt: new Date().toISOString(), provider: record.provider, model: record.model, usage: record.usage, failure: outcome.failure, confidence: record.confidence, reason: record.reason, ...(healed.fragile ? { fragile: true } : {}) };
         let costLeft = record.costUsd;
         const save = (key: string, seed: Parameters<typeof cache.recordHeal>[1], locator: LocatorDescriptor, column: string | null) => {

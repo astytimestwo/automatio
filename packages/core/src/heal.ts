@@ -43,6 +43,8 @@ export interface HealerDeps {
   holdFrames: (on: boolean) => void;
   isAborted: () => boolean;
   busy: BusyTracker;
+  /** Asks the author's hook whether a validated heal may be written to the cache. */
+  approveHeal?: (proposal: { stepKey: string; intent: string; action: string; authored: string | null; locator: LocatorDescriptor; fragile: boolean; reason: string; confidence: number | null; costUsd: number; provider: string; model: string }) => Promise<boolean>;
 }
 
 export interface HealJob {
@@ -145,6 +147,14 @@ export class Healer {
 
   private get isTest(): boolean {
     return isTestProvider(this.deps.provider.name);
+  }
+
+  /** True when a call cannot be priced: a test adapter, or a provider that reports no usage and has no price entry. */
+  private unpriced(usage: Usage): boolean {
+    if (this.isTest) return true;
+    const provider = this.deps.provider;
+    if (provider.costReporting !== 'none') return false;
+    return usage.totalTokens === 0 || !(provider.model in this.deps.options.prices);
   }
 
   private readonly stageStarted = new Map<string, number>();
@@ -273,12 +283,12 @@ export class Healer {
     let record: CallRecord;
     try {
       const result = await provider.heal(request, { timeoutMs: options.timeouts.modelMs });
-      const costUsd = this.isTest ? 0 : costOf(result.usage, priceFor(result.model in options.prices ? result.model : provider.model, options.prices));
+      const costUsd = this.unpriced(result.usage) ? 0 : costOf(result.usage, priceFor(result.model in options.prices ? result.model : provider.model, options.prices));
       record = { result, costUsd, usage: result.usage, modelMs: result.latencyMs, error: null };
     } catch (error) {
       // A failed call may still have been billed; providers attach the usage when they know it.
       const usage = (error as { usage?: Usage }).usage ?? { ...ZERO_USAGE };
-      const costUsd = this.isTest || usage.totalTokens === 0 ? 0 : costOf(usage, priceFor(provider.model, options.prices));
+      const costUsd = this.unpriced(usage) || usage.totalTokens === 0 ? 0 : costOf(usage, priceFor(provider.model, options.prices));
       record = { result: null, costUsd, usage, modelMs: Math.round((error as { latencyMs?: number }).latencyMs ?? performance.now() - started), error: redactor.scrub(String((error as Error).message ?? error)) };
     }
     if (record.result !== null || record.usage.totalTokens > 0) ledger.record(record.usage, record.costUsd);
@@ -293,7 +303,7 @@ export class Healer {
   }
 
   private estimate(captured: Captured): number {
-    if (this.isTest) return 0;
+    if (this.isTest || this.deps.provider.costReporting === 'none') return 0;
     const { provider, options } = this.deps;
     const imageTokens = captured.screenshot ? (provider.imageTokens?.(captured.screenshot.width, captured.screenshot.height) ?? 1100) : 0;
     return estimateCallUsd(captured.tree.text.length, imageTokens, priceFor(provider.model, options.prices));
@@ -783,16 +793,20 @@ export class Healer {
         this.stage(job.index, healId, 'validate', 'ok');
         if (outcome.by !== 'skipped') {
           const fingerprint: Fingerprint | null = outcome.info ? { ...outcome.info.fingerprint, name: outcome.info.fingerprint.name === null ? null : redactor.scrub(outcome.info.fingerprint.name), text: outcome.info.fingerprint.text === null ? null : redactor.scrub(outcome.info.fingerprint.text) } : null;
-          cache.recordHeal(
-            job.key,
-            job.seed,
-            { locator, healedAt: new Date().toISOString(), provider: provider.name, model: provider.model, costUsd, usage, failure: job.failure, confidence, reason, ...(fragile ? { fragile: true } : {}), ...(reveal.length > 0 ? { reveal } : {}) },
-            fingerprint,
-          );
-          if (pendingHandler) this.rememberHandler(job, pendingHandler, 0);
-          const wrote = cache.flush();
-          bus.emit({ type: 'cache', workflow: cache.workflow, file: cache.file, key: job.key, change: 'healed', locator });
-          this.stage(job.index, healId, 'cache', 'ok', null, wrote ? 'cache file updated' : cache.mode === 'readwrite' ? 'no change' : `cache is ${cache.mode}: not written`);
+          const approved = (await this.deps.approveHeal?.({ stepKey: job.key, intent: job.intent, action: job.action, authored: job.failedSelector, locator, fragile, reason, confidence, costUsd, provider: provider.name, model: provider.model })) ?? true;
+          checks.push({ name: 'approved for the cache', ok: approved, detail: approved ? undefined : 'the approveHeal hook declined; the heal is used for this run only' });
+          if (approved) {
+            cache.recordHeal(
+              job.key,
+              job.seed,
+              { locator, healedAt: new Date().toISOString(), provider: provider.name, model: provider.model, costUsd, usage, failure: job.failure, confidence, reason, ...(fragile ? { fragile: true } : {}), ...(reveal.length > 0 ? { reveal } : {}) },
+              fingerprint,
+            );
+            if (pendingHandler) this.rememberHandler(job, pendingHandler, 0);
+            const wrote = cache.flush();
+            bus.emit({ type: 'cache', workflow: cache.workflow, file: cache.file, key: job.key, change: 'healed', locator });
+            this.stage(job.index, healId, 'cache', 'ok', null, wrote ? 'cache file updated' : cache.mode === 'readwrite' ? 'no change' : `cache is ${cache.mode}: not written`);
+          } else this.stage(job.index, healId, 'cache', 'ok', null, 'not cached: the approveHeal hook declined');
         }
         finishAttempt('healed', reason || `now ${describeLocator(locator)}`);
         return { success: outcome, locator, llmCalls, costUsd, log, final: 'healed' };

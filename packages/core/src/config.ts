@@ -138,15 +138,64 @@ export const Options = z.object({
 export type ResolvedOptions = z.infer<typeof Options>;
 
 /** What a user passes to `selfheal()`. Everything except `workflow` is optional. */
+/** What a heal looks like to the `approveHeal` hook. */
+export interface HealProposal {
+  workflow: string;
+  stepKey: string;
+  intent: string;
+  action: string;
+  authored: string | null;
+  locator: import('@selfheal/protocol').LocatorDescriptor;
+  fragile: boolean;
+  reason: string;
+  confidence: number | null;
+  costUsd: number;
+  provider: string;
+  model: string;
+}
+
+/** What a gate looks like to the `onGate` hook. */
+export interface GateRequest {
+  workflow: string;
+  stepKey: string;
+  intent: string;
+  action: string;
+  reason: import('@selfheal/protocol').GateReason;
+  detail: string;
+  /** What the engine will do if the answer is `proceed`. */
+  next: string;
+  /** True when a debugger is attached, so a human could answer instead. */
+  attended: boolean;
+}
+
+/**
+ * Hooks let the surrounding program (a CI policy, an agent harness) take part in
+ * the two decisions that otherwise belong to a person.
+ */
+export interface Hooks {
+  /**
+   * Called after a heal has passed validation and before it is written to the cache.
+   * Return false to use the heal for this run only and keep it out of the cache file.
+   */
+  approveHeal?: (proposal: HealProposal) => boolean | Promise<boolean>;
+  /**
+   * Called when a step is gated for risk. Return `proceed`, `skip` or `fail` to
+   * answer without a human, or nothing to fall back to the normal behaviour.
+   * It is never called for a CAPTCHA: those always go to a human.
+   */
+  onGate?: (gate: GateRequest) => 'proceed' | 'skip' | 'fail' | undefined | void | Promise<'proceed' | 'skip' | 'fail' | undefined | void>;
+}
+
 export type SelfhealOptions = z.input<typeof Options> & {
-  /** A custom model provider. Overrides the built-in Gemini provider. */
+  /** A custom model provider. Overrides the provider chosen from the environment. */
   provider?: HealProvider;
   /** Extra event consumers, called for every engine event. */
   onEvent?: (event: import('@selfheal/protocol').EngineEvent) => void;
+  hooks?: Hooks;
 };
 
 export function resolveOptions(input: SelfhealOptions): ResolvedOptions {
-  const { provider: _provider, onEvent: _onEvent, ...rest } = input;
+  const { provider: _provider, onEvent: _onEvent, hooks: _hooks, ...rest } = input;
   const parsed = Options.parse(rest);
   const healEnv = readEnv('HEAL');
   if (healEnv === 'off' || healEnv === '0' || healEnv === 'false') parsed.heal = 'off';

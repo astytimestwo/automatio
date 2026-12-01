@@ -88,6 +88,11 @@ export interface HealResult<A = TargetAnswer | ExtractAnswer> {
 export interface HealProvider {
   readonly name: string;
   readonly model: string;
+  /**
+   * `none` for providers that cannot report token usage. Their cost is shown as $0,
+   * no price entry is needed, and the spend cap cannot apply to them.
+   */
+  readonly costReporting?: 'usage' | 'none';
   /** Tokens one screenshot of this size costs, for the budget estimate. */
   imageTokens?(width: number, height: number): number;
   heal(request: HealRequest, options: { timeoutMs: number }): Promise<HealResult>;

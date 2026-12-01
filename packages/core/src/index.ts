@@ -26,7 +26,7 @@ export async function selfheal(page: PlaywrightPageLike | Driver, options: Selfh
 
 export { Session } from './engine.ts';
 export type { AttemptOutcome, Candidate, RunResult, StepOptions, StepSummary } from './engine.ts';
-export type { SelfhealOptions, ResolvedOptions } from './config.ts';
+export type { GateRequest, HealProposal, Hooks, SelfhealOptions, ResolvedOptions } from './config.ts';
 export type { Expectation } from './expect.ts';
 export type { ExtractSpec, FieldSpec } from './extract.ts';
 export { parseNumber, headerMismatches } from './extract.ts';
@@ -39,6 +39,11 @@ export type { PlaywrightPageLike } from './playwright.ts';
 export type { ExtractAnswer, HealProvider, HealRequest, HealResult, TargetAnswer } from './healer/provider.ts';
 export { ProviderError, checkExtractAnswer, checkTargetAnswer } from './healer/provider.ts';
 export { GeminiProvider, geminiSmokeTest } from './providers/gemini.ts';
+export { OpenAiCompatibleProvider, usageFromChat } from './providers/openai-compatible.ts';
+export type { OpenAiCompatibleOptions } from './providers/openai-compatible.ts';
+export { CommandProvider } from './providers/command.ts';
+export type { CommandProviderOptions } from './providers/command.ts';
+export { providerFromEnvironment } from './providers/select.ts';
 export { DEFAULT_MODEL, DEFAULT_PRICES, CostLedger, costOf, priceFor } from './cost.ts';
 export type { ModelPrice } from './cost.ts';
 export { SelectorCache, deleteCacheEntry, writeAtomic } from './cache.ts';

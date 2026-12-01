@@ -23,7 +23,7 @@ import {
 import type { z } from 'zod';
 import { EventBus } from './bus.ts';
 import { SelectorCache } from './cache.ts';
-import { type ResolvedOptions, type SelfhealOptions, resolveOptions } from './config.ts';
+import { type HealProposal, type ResolvedOptions, type SelfhealOptions, resolveOptions } from './config.ts';
 import { CostLedger, UnknownModelPriceError, priceFor } from './cost.ts';
 import { DebuggerClient } from './debugger-client.ts';
 import { ActionError, type ActionSpec, type CdpSession, type DownloadWatch, type Driver, type ElementQuery } from './driver.ts';
@@ -35,7 +35,7 @@ import type { HealProvider } from './healer/provider.ts';
 import { type ElementBrief, type ProbeInfo, type RiskConfigInPage, onElement, onPage } from './inpage.ts';
 import { InputDispatcher } from './input.ts';
 import { BusyTracker, type ProbeSnapshot, type ProbeState, moreInformative, pollUntil, probeOnce, sleep } from './probe.ts';
-import { GeminiProvider } from './providers/gemini.ts';
+import { providerFromEnvironment } from './providers/select.ts';
 import { isTestProvider } from './providers/fixture.ts';
 import { Redactor } from './redact.ts';
 import { lineReporter } from './reporter.ts';
@@ -248,17 +248,19 @@ export class Session {
     }
 
     // Healing availability. Without it the library is a passthrough: steps behave like plain framework calls.
-    const apiKey = options.apiKey ?? process.env.GEMINI_API_KEY;
     if (options.heal === 'off') {
       this.healUnavailable = 'healing is turned off';
     } else if (this.input.provider) {
       this.provider = this.input.provider;
-    } else if (apiKey) {
-      this.provider = new GeminiProvider({ apiKey, model: options.model });
     } else {
-      this.healUnavailable = 'GEMINI_API_KEY is not set';
+      const picked = providerFromEnvironment(options);
+      this.provider = picked.provider;
+      this.healUnavailable = picked.reason;
     }
-    if (this.provider && !isTestProvider(this.provider.name)) {
+    if (this.provider?.costReporting === 'none') {
+      this.log('warn', `The provider "${this.provider.name}" does not report token usage: costs are shown as $0 and the spend cap cannot apply. The limit of ${options.budget.maxHealsPerRun} heals per run still does.`);
+    }
+    if (this.provider && !isTestProvider(this.provider.name) && this.provider.costReporting !== 'none') {
       try {
         priceFor(this.provider.model, options.prices);
       } catch (error) {
@@ -282,6 +284,7 @@ export class Session {
         holdFrames: (on) => this.screencast?.hold(on),
         isAborted: () => this.abortRequested,
         busy: this.busy,
+        approveHeal: (proposal) => this.approveHeal(proposal),
       });
     }
     this.extractor = new Extractor(this);
@@ -305,6 +308,18 @@ export class Session {
     });
     this.setState('running');
     process.once('exit', this.exitHandler);
+  }
+
+  /** Asks the `approveHeal` hook, when there is one, whether a validated heal may be cached. */
+  async approveHeal(proposal: Omit<HealProposal, 'workflow'>): Promise<boolean> {
+    const hook = this.input.hooks?.approveHeal;
+    if (!hook) return true;
+    try {
+      return (await hook({ workflow: this.workflow, ...proposal })) !== false;
+    } catch (error) {
+      this.log('warn', `The approveHeal hook threw (${String((error as Error).message).split('\n')[0]}); the heal is not cached.`);
+      return false;
+    }
   }
 
   get healingAvailable(): boolean {
@@ -1084,6 +1099,21 @@ export class Session {
     const attended = this.attended;
     this.bus.emit({ type: 'gate', index: step.index, reason: decision.reason, detail: decision.detail, next, attended });
     this.emitTarget(step.index, 'target', 'gated', rect, next);
+    // A hook may answer in place of a person, except for a CAPTCHA.
+    const hook = this.input.hooks?.onGate;
+    if (hook && decision.reason !== 'captcha') {
+      let answer: 'proceed' | 'skip' | 'fail' | undefined | void;
+      try {
+        answer = await hook({ workflow: this.workflow, stepKey: step.key, intent: step.intent, action: step.action, reason: decision.reason, detail: decision.detail, next, attended });
+      } catch (error) {
+        throw new StepError(`The onGate hook threw: ${String((error as Error).message).split('\n')[0]}`, null, this.diagnostics(step, 'the step is gated, not broken'));
+      }
+      if (answer === 'proceed' || answer === 'skip') {
+        this.log('info', `The onGate hook answered "${answer}" for: ${next}`, step.index);
+        return answer;
+      }
+      if (answer === 'fail') throw new StepError(`The onGate hook refused the step. ${decision.detail}`, null, this.diagnostics(step, 'the step is gated, not broken'));
+    }
     if (!attended) {
       const mode = decision.reason === 'captcha' ? 'fail' : this.options.risk.unattended;
       if (mode === 'proceed') return 'proceed';
