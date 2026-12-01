@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "selfheal": {
+      "command": "node",
+      "args": ["packages/debugger/bin/selfheal.mjs", "mcp"]
+    }
+  }
+}

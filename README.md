@@ -8,6 +8,15 @@ this page does this step mean?* The answer is validated, the step continues, and
 repaired locator is written to a cache file. The next run uses the cache and makes no
 model call at all.
 
+There are two ways to supply the model, and both are first-class:
+
+- **Your AI agent, through MCP.** The agent harness you already use (Claude Code or any
+  other MCP client) runs the script and answers the heal requests itself. No API key,
+  nothing to configure. This is the easiest way to start.
+- **A model API.** The script calls a model directly (Google Gemini by default, or any
+  OpenAI-compatible endpoint). This is what you want for unattended runs: CI, cron,
+  2 AM.
+
 `selfheal` is a working name. It lives in one file (`packages/protocol/src/brand.ts`);
 `npm run rename -- newname` changes it everywhere.
 
@@ -28,7 +37,8 @@ model call at all.
 - [Security notes](#security-notes)
 - [The debugger](#the-debugger)
 - [Human takeover](#human-takeover)
-- [Other models, hooks and AI agents](#other-models-hooks-and-ai-agents)
+- [Healing through your agent (MCP)](#healing-through-your-agent-mcp)
+- [Other models and hooks](#other-models-and-hooks)
 - [The chaos suite](#the-chaos-suite)
 - [Scoreboard](#scoreboard)
 - [The demo](#the-demo)
@@ -61,11 +71,30 @@ npm run portal                         # terminal 1: http://localhost:4100
 node examples/export-invoice.ts        # terminal 2
 ```
 
-To let failing steps heal, set a key for Google Gemini, the reference provider:
+That run has no healer, so a step that breaks simply fails. Give it one in either way.
+
+**Heal with your AI agent (no API key).** Register the MCP server once, then ask the
+agent in plain words:
+
+```bash
+claude mcp add selfheal -- npx selfheal mcp      # Claude Code; inside this repository .mcp.json already does it
+```
+
+> Run examples/export-invoice.ts with selfheal and heal whatever breaks.
+
+The agent calls `start_run`, then `wait_for_run`. When a step fails it receives the
+step, a numbered list of the page's elements and an annotated screenshot, and answers
+with `answer_heal` by pointing at numbers. The engine builds the locator, performs the
+step, checks the post-condition and caches the result. See
+[Healing through your agent](#healing-through-your-agent-mcp).
+
+**Heal with a model API (unattended).** Set a key for Google Gemini, the reference
+provider, and run the script as usual:
 
 ```bash
 export GEMINI_API_KEY=...
 node scripts/env-check.ts              # one real call, to confirm the key and model work
+node examples/export-invoice.ts
 ```
 
 ## The API
@@ -249,7 +278,8 @@ Environment variables:
 | `GEMINI_API_KEY` | key for the built-in Gemini provider |
 | `SELFHEAL_HEAL=off` | turn healing off without touching the script |
 | `SELFHEAL_MODEL` | model id |
-| `SELFHEAL_PROVIDER` | `gemini` (default), `openai`, `command` |
+| `SELFHEAL_PROVIDER` | `gemini` (default), `agent`, `openai`, `command` |
+| `SELFHEAL_AGENT_DIR`, `SELFHEAL_AGENT_TIMEOUT_MS` | where heal requests wait for an agent, and for how long; set by `start_run` |
 | `SELFHEAL_BASE_URL`, `SELFHEAL_API_KEY` | endpoint and key for `openai` (fall back to `OPENAI_BASE_URL`, `OPENAI_API_KEY`) |
 | `SELFHEAL_PROVIDER_COMMAND`, `SELFHEAL_PROVIDER_INPUT` | command and input format (`prompt` or `json`) for `command` |
 | `SELFHEAL_CACHE_DIR`, `SELFHEAL_TRACE_DIR` | where the cache and traces go |
@@ -272,6 +302,11 @@ Only when a step has failed and a heal starts, and only this:
   (not sent with `vision: 'never'`).
 
 Never sent: cookies, storage, network data, request or response bodies, your script.
+
+Where it goes depends on the healer. With a model API it goes to that provider. On the
+agent path the same context is written to a local directory (`.selfheal/agent/`, ignored
+by git) and handed to your agent harness, and from there to whichever model that harness
+uses.
 
 Secrets:
 
@@ -382,10 +417,80 @@ With no debugger attached, `risk.unattended` decides: `fail` (default) fails the
 with a clear message, `proceed` performs it, `skip` skips it. A CAPTCHA always fails
 unattended.
 
-## Other models, hooks and AI agents
+## Healing through your agent (MCP)
 
-**Another model.** The healer sits behind a small interface (`HealProvider`: heal
-context in, validated answer with token usage and latency out). Three providers ship:
+`selfheal mcp` serves the Model Context Protocol on standard input and output. With it,
+the agent that drives a run is also its healer: there is no model API and no key.
+
+```bash
+claude mcp add selfheal -- npx selfheal mcp        # Claude Code
+```
+
+```json
+{ "mcpServers": { "selfheal": { "command": "npx", "args": ["selfheal", "mcp"] } } }
+```
+
+**The run loop.**
+
+| Tool | What it does |
+|---|---|
+| `start_run` | starts a script in the background, with heal requests routed to the agent; returns a run id |
+| `wait_for_run` | waits for the run: returns the next heal request (rules, the step, the numbered element list, the annotated screenshot as an image), or the final result with every step, failure and heal |
+| `answer_heal` | answers one heal request by pointing at element numbers |
+| `stop_run` | stops the run |
+
+The agent gets exactly what an API model would get: the same instructions, the same
+element list, the same screenshot, the same answer schema. Its answer goes through the
+same checks: only numbers that were sent, a locator built by the engine, validation by
+performing the step, the post-condition, the risk gates. An agent cannot write a
+selector or decide that a risky step is safe any more than an API model can.
+
+**Inspecting and reviewing.**
+
+| Tool | What it does |
+|---|---|
+| `run_script` | runs a script to the end, unattended, with whatever healer its environment configures |
+| `list_runs`, `get_run` | saved runs; one run explained step by step |
+| `get_heal` | what one heal sent and received, with the annotated screenshot as an image |
+| `list_heals` | the selector cache; each heal also as a descriptor and a Playwright expression, ready to paste into the script |
+| `delete_heal` | removes one heal from the cache |
+| `chaos_scoreboard` | the latest measured scoreboard |
+
+A typical task: "the nightly export failed; find out why, heal it, and move the heals
+into the script".
+
+**Without MCP.** The same loop exists as commands, for harnesses that run shell
+commands and for trying it by hand:
+
+```bash
+npx selfheal agent start ./script.ts                 # prints a run id
+npx selfheal agent wait <run>                        # next heal request, or the final result
+npx selfheal agent answer <run> <heal> '{"outcome":"target","target_ref":12, … }'
+node scripts/mcp-call.mjs --list                     # in this repository: call any MCP tool by hand
+```
+
+Underneath, both are one small file protocol (`packages/protocol/src/agent.ts`): the
+engine parks a request in a directory and waits for an answer file. All state is on
+disk, so a harness may restart its MCP server in the middle of a run.
+
+**What this path cannot do.**
+
+- It needs an agent attached. Nothing answers at 2 AM in CI; use a model API there.
+  A request that nobody answers within `answer_timeout_seconds` (default 300) fails the
+  step cleanly.
+- It is slower. An agent's turn takes seconds to tens of seconds; a small API model
+  answers in about one.
+- Its cost is unknown. A harness does not report token usage, so the UI and the
+  scoreboard say "not reported" instead of showing a number. The limit on heals per run
+  still applies; the spend cap cannot.
+- Risk gates are not handed to the agent. A gated step fails unattended or waits in the
+  debugger, as on every other path.
+
+## Other models and hooks
+
+**Another model API.** The healer sits behind a small interface (`HealProvider`: heal
+context in, validated answer with token usage and latency out). Besides the agent path
+and Gemini, two more providers ship:
 
 ```ts
 import { CommandProvider, OpenAiCompatibleProvider, selfheal } from 'selfheal';
@@ -400,15 +505,15 @@ await selfheal(page, {
 });
 
 // Any command: the heal request goes to its standard input, the JSON answer comes back
-// on standard output. This is the hook for an agent CLI or a company gateway script.
+// on standard output.
 new CommandProvider({ command: ['my-agent', '--print'] });
 ```
 
 The same choice can be made without touching the script, through `SELFHEAL_PROVIDER`
-and the variables in the table above. A provider that reports no token usage (a command
-that prints only the answer) shows cost as $0 and says so; the heal-count limit still
-applies. Only the Gemini provider is the reference; the other two are tested against a
-mock endpoint and a stand-in command, not against real models.
+(`agent`, `gemini`, `openai`, `command`) and the variables in the table above. A
+provider that reports no token usage shows cost as "not reported". The OpenAI-compatible
+and command providers are tested against a mock endpoint and a stand-in command, not
+against real models.
 
 **Hooks.**
 
@@ -424,30 +529,6 @@ await selfheal(page, {
   onEvent: (event) => { /* the same event stream the debugger gets */ },
 });
 ```
-
-**AI coding agents (MCP).** `selfheal mcp` serves the Model Context Protocol on standard
-input and output, so an agent can work with a script the way you work with the debugger:
-
-```bash
-claude mcp add selfheal -- npx selfheal mcp        # Claude Code
-```
-
-```json
-{ "mcpServers": { "selfheal": { "command": "npx", "args": ["selfheal", "mcp"] } } }
-```
-
-| Tool | What it does |
-|---|---|
-| `run_script` | runs a script unattended and returns every step, failure, heal and the cost |
-| `list_runs`, `get_run` | saved runs; one run explained step by step |
-| `get_heal` | what one heal sent and received, with the annotated screenshot as an image |
-| `list_heals` | the selector cache; each heal also as a descriptor and a Playwright expression, ready to paste into the script |
-| `delete_heal` | removes one heal from the cache |
-| `chaos_scoreboard` | the latest measured scoreboard |
-
-A typical agent task: "the nightly export failed; find out why, and move any heals into
-the script". The server is read-mostly: only `run_script` and `delete_heal` change
-anything.
 
 ## The chaos suite
 
@@ -504,11 +585,16 @@ they do not control, not chosen to be easy to heal.
 
 ```bash
 npm run chaos                               # all scenarios, all seeds; needs GEMINI_API_KEY
+npm run chaos -- --provider agent           # an AI agent answers the heal requests; no key
 npm run chaos -- --scenarios 5,19 --seeds 1 # a subset (does not update the README)
 npm run chaos -- --provider heuristic       # no model: a word-matching test adapter
 ```
 
-The last form exists to exercise the pipeline offline. Its output is written to a
+With `--provider agent` the suite parks each heal request in `.chaos/agent` and an agent
+answers with `selfheal agent wait .chaos/agent` and `selfheal agent answer …`. That is a
+real measurement of healing success and false heals; cost is not reported on that path.
+
+The `heuristic` form exists to exercise the pipeline offline. Its output is written to a
 separate file, marked **not measured**, and never published anywhere.
 
 Results go to `results/scoreboard.json` and `results/scoreboard.md`, and update live in

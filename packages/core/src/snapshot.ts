@@ -462,6 +462,8 @@ export function buildTree(raw: RawSnapshot, options: TreeOptions): PageTree {
   const wantsRef = (node: TreeNode): boolean => {
     if (node.kind === 'control') return true;
     if (node.kind === 'overlay') return true;
+    // Anything that floats above the page can be a blocker, whatever its role: it needs a number to be pointed at.
+    if (node.kind === 'structure' && (node.position === 'fixed' || node.position === 'sticky')) return true;
     if (node.role === 'dialog' || node.role === 'alertdialog' || node.role === 'alert' || node.role === 'banner' || node.role === 'complementary') return true;
     if (options.mode === 'extract') return node.kind === 'item' || node.kind === 'text' || (node.role !== null && ITEM_ROLES.has(node.role));
     return false;

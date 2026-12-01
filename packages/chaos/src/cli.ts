@@ -71,6 +71,8 @@ async function main(): Promise<void> {
         console.log(`Heal requests wait in ${agentDir}.\nAn agent answers them with:  ${'selfheal'} agent wait ${agentDir}   and   ${'selfheal'} agent answer ${agentDir} <heal> '<json>'\n`);
       }
       let lastLine = '';
+      // Unknown cost is printed as n/r (not reported), never as zero.
+      const usd = (value: number): string => (agent ? 'n/r' : formatUsd(value));
       const board = await runSuite({
         scenarios: numbers(flag(args, 'scenarios')),
         seeds: numbers(flag(args, 'seeds')),
@@ -85,7 +87,7 @@ async function main(): Promise<void> {
             const key = `${row.id}:${row.seed}`;
             if (printed.has(key)) continue;
             printed.add(key);
-            const line = `${String(row.id).padStart(2)} ${row.name.padEnd(30)} seed ${String(row.seed).padEnd(7)} cold ${row.cold.status.padEnd(10)} ${String(row.cold.llmCalls).padStart(2)} calls ${formatUsd(row.cold.costUsd)}  warm ${row.warm.status.padEnd(10)} ${String(row.warm.llmCalls).padStart(2)} calls ${formatUsd(row.warm.costUsd)}${row.cold.error ? `  (${row.cold.error.slice(0, 70)})` : ''}`;
+            const line = `${String(row.id).padStart(2)} ${row.name.padEnd(30)} seed ${String(row.seed).padEnd(7)} cold ${row.cold.status.padEnd(10)} ${String(row.cold.llmCalls).padStart(2)} calls ${usd(row.cold.costUsd)}  warm ${row.warm.status.padEnd(10)} ${String(row.warm.llmCalls).padStart(2)} calls ${usd(row.warm.costUsd)}${row.cold.error ? `  (${row.cold.error.slice(0, 70)})` : ''}`;
             if (line !== lastLine) console.log(line);
             lastLine = line;
           }
@@ -96,7 +98,7 @@ async function main(): Promise<void> {
       console.log('');
       for (const item of board.aggregates) {
         console.log(
-          `${item.seedGroup.padEnd(8)} success ${item.successes}/${item.scenarios}  false heals ${item.falseHeals}  recovery p50 ${item.recoveryP50Ms ?? '–'} ms p95 ${item.recoveryP95Ms ?? '–'} ms  cold ${item.coldLlmCalls} calls ${formatUsd(item.coldCostUsd)}  warm ${item.warmLlmCallsAfterPass} calls after a pass (${item.warmLlmCalls} in all) ${formatUsd(item.warmCostUsd)}`,
+          `${item.seedGroup.padEnd(8)} success ${item.successes}/${item.scenarios}  false heals ${item.falseHeals}  recovery p50 ${item.recoveryP50Ms ?? '–'} ms p95 ${item.recoveryP95Ms ?? '–'} ms  cold ${item.coldLlmCalls} calls ${usd(item.coldCostUsd)}  warm ${item.warmLlmCallsAfterPass} calls after a pass (${item.warmLlmCalls} in all) ${usd(item.warmCostUsd)}`,
         );
       }
       console.log(`\n${board.measured ? 'Scoreboard' : 'NOT MEASURED (test adapter). Files'} written to ${outDir}`);

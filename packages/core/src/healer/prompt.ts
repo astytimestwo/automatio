@@ -11,9 +11,9 @@ Your only job is to point. Return the number of the element the step should act 
 
 Rules:
 1. Use only numbers that appear in the element list.
-2. Match on meaning. The element may have been renamed, restyled, moved to another part of the page, or changed type (for example a button that became a link). It must do the job the intent describes.
+2. Match on meaning. The element may have been renamed, restyled, moved to another part of the page, or changed type (for example a button that became a link). It must do the job the intent describes: a control with different wording that has the same effect on the same thing is the target.
 3. "absent" is a correct and valued answer. If no element on the page does the job the intent describes, answer "absent". Never pick a neighbouring or merely similar control. A control that acts on something else, or on more than was asked (for example "Message everyone" when the intent is to message one person, or "Delete" when the intent is "Archive"), is the wrong element.
-4. If a dialog, banner, popup or widget covers the target or blocks the page, answer "blocked". Give the blocker, and how to dismiss it: click its close, dismiss or decline control, or press Escape. Prefer a control that only closes (Close, ×, No thanks, Not now, Reject, Minimize) over one that agrees to or starts something. If the target is also in the list, give it as target_ref.
+4. If a dialog, banner, popup or widget covers the target or blocks the page, answer "blocked". Give the blocker, and how to dismiss it: click its close, dismiss or decline control, or press Escape. Prefer a control that only closes (Close, ×, No thanks, Not now, Reject, Minimize) over one that agrees to or starts something. The target is usually still in the list, underneath the blocker: when it is, give it as target_ref as well.
 5. If the target is not in the list but a collapsed menu or disclosure control (for example "More", "Actions", "⋯") very likely contains it, answer "hidden" and give that control as reveal_ref. Do not use "hidden" for anything that submits, saves, deletes or navigates.
 6. Disabled or hidden duplicates are not the target when a working one exists.
 7. If two or more elements fit equally well and nothing tells them apart, answer "unsure".
@@ -28,7 +28,7 @@ Your only job is to point. Return the number of the FIRST repeated item, and for
 Rules:
 1. Use only numbers that appear in the element list.
 2. item_ref must be the container of one whole item (one row, one card), not the whole list and not a single cell. It must be the first item of the list.
-3. Each field's ref must be inside that first item. Choose the element that holds the value, not its label or column header.
+3. Each field's ref must be inside that first item. Choose the element that holds the value, not its label or column header. When nested elements hold the same value (a cell and the link inside it), either is fine.
 4. Use column headers and labels to decide which value is which. Do not assume the order of the fields.
 5. If a field is not shown for the items, give null for it.
 6. If the list is not on the page, answer "absent". If you cannot decide, answer "unsure".
@@ -106,6 +106,17 @@ export function answerSchema(request: HealRequest): z.ZodType {
 export function answerJsonSchema(request: HealRequest): Record<string, unknown> {
   const schema = z.toJSONSchema(answerSchema(request)) as Record<string, unknown>;
   delete schema.$schema;
+  // Integers come out with "safe integer" bounds, which are noise for a reader and for a token budget.
+  const tidy = (value: unknown): void => {
+    if (Array.isArray(value)) value.forEach(tidy);
+    else if (value !== null && typeof value === 'object') {
+      const node = value as Record<string, unknown>;
+      if (node.type === 'integer' && typeof node.minimum === 'number' && Math.abs(node.minimum) >= Number.MAX_SAFE_INTEGER) delete node.minimum;
+      if (node.type === 'integer' && typeof node.maximum === 'number' && Math.abs(node.maximum) >= Number.MAX_SAFE_INTEGER) delete node.maximum;
+      Object.values(node).forEach(tidy);
+    }
+  };
+  tidy(schema);
   return schema;
 }
 
