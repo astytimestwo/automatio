@@ -31,6 +31,7 @@
     "chaos:list": "node packages/chaos/dist/cli.js list"
   },
   "devDependencies": {
+    "@google/genai": "^3.6.1",
     "@types/node": "^24.0.0",
     "@types/ws": "^8.18.0",
     "esbuild": "^0.28.2",

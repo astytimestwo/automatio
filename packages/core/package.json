@@ -6,19 +6,32 @@
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
   "exports": {
-    ".": { "types": "./dist/index.d.ts", "default": "./dist/index.js" },
-    "./testing": { "types": "./dist/testing.d.ts", "default": "./dist/testing.js" }
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./testing": {
+      "types": "./dist/testing.d.ts",
+      "default": "./dist/testing.js"
+    }
   },
-  "files": ["dist"],
+  "files": [
+    "dist"
+  ],
   "dependencies": {
-    "@google/genai": "^3.6.1",
     "@selfheal/protocol": "0.1.0",
     "zod": "^4.6.7"
   },
   "peerDependencies": {
-    "playwright-core": ">=1.49"
+    "playwright-core": ">=1.49",
+    "@google/genai": ">=3.0.0"
   },
   "peerDependenciesMeta": {
-    "playwright-core": { "optional": true }
+    "playwright-core": {
+      "optional": true
+    },
+    "@google/genai": {
+      "optional": true
+    }
   }
 }

@@ -79,7 +79,14 @@ export class GeminiProvider implements HealProvider {
 
   private getClient(): Promise<GenAiClientLike> {
     // Loaded on first use, so scripts that never heal do not pay for importing the SDK.
-    this.client ??= import('@google/genai').then((sdk) => new sdk.GoogleGenAI({ apiKey: this.apiKey }) as unknown as GenAiClientLike);
+    // The SDK is an optional peer dependency: it is only needed on this path.
+    this.client ??= import('@google/genai').then(
+      (sdk) => new sdk.GoogleGenAI({ apiKey: this.apiKey }) as unknown as GenAiClientLike,
+      () => {
+        this.client = null;
+        throw new ProviderError('The Gemini provider needs the package "@google/genai". Install it (npm install @google/genai), or heal through your agent instead, which needs no model SDK.');
+      },
+    );
     return this.client;
   }
 

@@ -93,10 +93,14 @@ step, checks the post-condition and caches the result. See
 provider, and run the script as usual:
 
 ```bash
+npm install @google/genai              # Google's SDK; only this path needs it
 export GEMINI_API_KEY=...
 node scripts/env-check.ts              # one real call, to confirm the key and model work
 node examples/export-invoice.ts
 ```
+
+The SDK is an optional peer dependency. Healing through your agent, an
+OpenAI-compatible endpoint or a command installs nothing beyond the library and `zod`.
 
 ## The API
 
@@ -755,8 +759,10 @@ in a real browser, the engine against the portal and the debugger UI driven end 
 The heal path is tested with test adapters only; they are in `selfheal/testing` and
 their provider names start with `test:`.
 
-Dependencies are kept lean and none needs a native build: `zod`, `@google/genai`
-(loaded only when a heal starts), `ws`; `preact` and `esbuild` at build time.
+Dependencies are kept lean and none needs a native build: the library depends on `zod`
+only, and the debugger adds `ws`. `@google/genai` is an optional peer dependency, needed
+only for the Gemini provider and loaded when a heal starts. `preact` and `esbuild` are
+used at build time.
 
 Building on Alpine Linux: Playwright's downloaded browsers are glibc builds and do not
 run on musl. Install Chromium and a font package with `apk`, set

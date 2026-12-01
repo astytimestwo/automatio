@@ -137,6 +137,7 @@ test('the debugger shows a healing run live, then replays it from the trace', as
     assert.ok(await page.locator('.heal .shot img').evaluate((image: HTMLImageElement) => image.complete && image.naturalWidth > 200), 'the annotated screenshot loads from the trace');
     await page.locator('.heal .tree .tree-hit').waitFor({ timeout: 5000 });
     await page.keyboard.press('3');
+    await page.locator('.output .grid tbody tr').first().waitFor({ timeout: 5000 });
     assert.equal(await page.locator('.output .grid tbody tr').count(), 8);
     assert.equal(await page.locator('.output .pill').innerText(), 'valid');
     await page.keyboard.press('4');
