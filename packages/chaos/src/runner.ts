@@ -7,7 +7,7 @@ import { DEFAULT_MODEL, DEFAULT_PRICES, type HealProvider, StepError, selfheal }
 import { chromiumLaunchOptions } from './browser.ts';
 import { ACCOUNT } from './portal/data.ts';
 import { startPortal } from './portal/server.ts';
-import { DEV_SEEDS, HELD_OUT_SEEDS, SCENARIOS, type Scenario } from './scenarios.ts';
+import { DEV_SEEDS, HELD_OUT_SEEDS, SCENARIOS, SEEDS_USED_IN_DEVELOPMENT, type Scenario } from './scenarios.ts';
 import { judge, meetsExpectation, percentile } from './scoring.ts';
 import { billingOpsWorkflow } from './workflows/billing.ts';
 
@@ -156,7 +156,7 @@ export async function runSuite(options: SuiteOptions): Promise<Scoreboard> {
   const rows: ChaosRow[] = [];
   for (const seed of seeds) {
     for (const scenario of scenarios) {
-      rows.push({ id: scenario.id, name: scenario.name, description: scenario.description, seed, seedGroup: DEV_SEEDS.includes(seed) ? 'dev' : 'held-out', expected: scenario.expected, state: 'queued', cold: null, warm: null });
+      rows.push({ id: scenario.id, name: scenario.name, description: scenario.description, seed, seedGroup: SEEDS_USED_IN_DEVELOPMENT.includes(seed) ? 'dev' : 'held-out', expected: scenario.expected, state: 'queued', cold: null, warm: null });
     }
   }
   const scoreboard: Scoreboard = {

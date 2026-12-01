@@ -12,7 +12,7 @@ model call at all.
 `npm run rename -- newname` changes it everywhere.
 
 > **Status of the numbers.** This repository was built on a machine without a model API
-> key. Everything deterministic is tested (80 tests, including browser tests that drive
+> key. Everything deterministic is tested (85 tests, including browser tests that drive
 > the real debugger UI). Nothing has been run against a real model yet, so there is no
 > measured healing success rate, latency or cost in this README. The
 > [scoreboard section](#scoreboard) fills itself in the first time you run
@@ -44,7 +44,7 @@ Chrome DevTools Protocol, so this version is Chromium only).
 git clone <this repository> && cd selfheal
 npm install
 npm run build
-npm test                      # 80 tests; needs a Chromium that Playwright can launch
+npm test                      # 85 tests; needs a Chromium that Playwright can launch
 ```
 
 If Playwright's own Chromium does not run on your system (Alpine Linux, for example),
@@ -486,8 +486,8 @@ reported success that the portal did not see, and so do silently swapped fields.
 
 Each scenario runs cold (empty cache), then warm (reusing the cache the cold run
 produced), each with its own cache directory. Seeds are split into the one used while
-building the engine (`1`) and two that were not (`7919`, `104729`); results are reported
-separately.
+building the engine (`1`) and two held-out seeds that were never run during development
+(`31337`, `271828`); results are reported separately.
 
 **Fairness.** `core` does not import from `chaos` and contains no portal-specific
 strings. The workflows' selectors are written the way people write them against a site

@@ -25,7 +25,7 @@ function numbers(value: string | undefined): number[] | undefined {
 const HELP = `Chaos eval suite
 
   portal [--port 4100] [--scenario N] [--seed S] [--demo]   serve the mock billing portal
-  run    [--scenarios 1,2,…] [--seeds 1,7919,…] [--out DIR] [--concurrency N] [--model ID]
+  run    [--scenarios 1,2,…] [--seeds 1,31337,…] [--out DIR] [--concurrency N] [--model ID]
          run the scenarios cold and warm and write the scoreboard (JSON and Markdown)
   list                                                       list the scenarios
   demo                                                       start the portal, the debugger and the example for the demo

@@ -7,7 +7,7 @@ import { type PlaywrightPageLike, isPlaywrightPage, playwrightDriver } from './p
  * Wraps a page for one run of one workflow.
  *
  * ```ts
- * const h = await selfheal(page, { workflow: 'export-invoice' });
+ * const h = await selfheal(page, { workflow: 'nightly-report' });
  * await h.click('Sign in button', 'button.login-submit', { expect: { url: /dashboard/ } });
  * await h.done();
  * ```

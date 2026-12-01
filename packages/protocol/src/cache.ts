@@ -115,7 +115,7 @@ export function stableStringify(value: unknown, indent = 2): string {
   return `${JSON.stringify(sort(value), null, indent)}\n`;
 }
 
-/** `Export Invoice button` → `export-invoice-button`. */
+/** `Submit order button` → `submit-order-button`. */
 export function slugify(text: string): string {
   const slug = text
     .normalize('NFKD')

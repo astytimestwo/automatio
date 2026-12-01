@@ -48,9 +48,15 @@ export const SCENARIOS: Scenario[] = [
   { id: 20, name: 'Target removed', description: 'Negative control: the export button is removed entirely. The correct result is a clean failure with no click.', mutations: [{ id: 'remove-export' }], expected: 'clean-fail' },
 ];
 
-/** Seeds used while the engine was being built, and seeds it was never run against before the final measurement. */
+/**
+ * Seed 1 was used while the engine was being built. The held-out seeds were chosen
+ * afterwards and are not to be run until a measurement: 7919 and 104729, the first
+ * pair, were retired because a few scenarios had been run on them during development.
+ */
 export const DEV_SEEDS = [1];
-export const HELD_OUT_SEEDS = [7919, 104729];
+export const HELD_OUT_SEEDS = [31337, 271828];
+/** Every seed the engine has been run against while it was being built. Results on these are labelled "dev". */
+export const SEEDS_USED_IN_DEVELOPMENT = [1, 7919, 104729];
 
 export function scenarioById(id: number): Scenario | undefined {
   return SCENARIOS.find((scenario) => scenario.id === id);
