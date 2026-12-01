@@ -50,7 +50,7 @@ test('text from the page cannot end the report’s script or title, files outsid
   assert.equal(html.match(/<\/title/gi)!.length, 1);
   assert.ok(!html.includes('<!--'));
   assert.ok(html.includes('&lt;/title&gt;'));
-  assert.match(html, /Content-Security-Policy" content="default-src 'none'; img-src data: blob:; style-src 'unsafe-inline'; script-src 'unsafe-inline'"/);
+  assert.match(html, /Content-Security-Policy" content="default-src 'none'; img-src data: blob:; font-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'"/);
   // The text itself survives, as data.
   assert.equal((data.events.find((event) => event.type === 'step.started') as { intent: string }).intent, hostile);
   assert.equal(data.texts['heals/02-1/tree.txt'], '[1] button "</script><script>window.pwned = 1</script>"');

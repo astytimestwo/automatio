@@ -1,6 +1,6 @@
 // Bundles the debugger UI into dist/ui. esbuild is the only build tool involved.
 import { build } from 'esbuild';
-import { cpSync, mkdirSync } from 'node:fs';
+import { cpSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -20,4 +20,13 @@ await build({
   logLevel: 'warning',
 });
 cpSync(join(here, 'index.html'), join(out, 'index.html'));
-cpSync(join(here, 'src', 'styles.css'), join(out, 'app.css'));
+// The fonts are inlined, so the UI and the single-file report load no font files.
+const fonts = [
+  ['Solder Sans', 400, 'SolderSans-Regular.woff2'],
+  ['Solder Sans', 500, 'SolderSans-Medium.woff2'],
+  ['Solder Mono', 400, 'SolderMono-Regular.woff2'],
+  ['Solder Mono', 500, 'SolderMono-Medium.woff2'],
+]
+  .map(([family, weight, file]) => `@font-face { font-family: "${family}"; font-weight: ${weight}; font-style: normal; font-display: swap; src: url(data:font/woff2;base64,${readFileSync(join(here, 'src', 'fonts', file)).toString('base64')}) format("woff2"); }`)
+  .join('\n');
+writeFileSync(join(out, 'app.css'), `${fonts}\n${readFileSync(join(here, 'src', 'styles.css'), 'utf8')}`);

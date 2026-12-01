@@ -379,7 +379,7 @@ test('controls: pause, manual takeover, skip at a gate, abort', async () => {
     // Take over from the paused state: the human has control, the engine still does nothing.
     await page.keyboard.press('t');
     await until(page, 'manual control', (state) => state.state === 'human-control');
-    assert.equal(await page.locator('.banner-kicker').innerText(), 'YOU HAVE CONTROL');
+    assert.equal(await page.locator('.banner-kicker').innerText(), 'You have control');
     await page.locator('.frame canvas').evaluate((canvas: HTMLElement) => canvas.blur());
     await page.keyboard.press('h');
 

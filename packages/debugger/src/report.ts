@@ -165,7 +165,7 @@ export function buildReport(options: ReportOptions): { html: string; data: Repor
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="referrer" content="no-referrer" />
-    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data: blob:; style-src 'unsafe-inline'; script-src 'unsafe-inline'" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data: blob:; font-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'" />
     <title>${escapeHtml(`${workflow} · ${status} · ${BRAND.title} report`)}</title>
     <style>${style}</style>
   </head>

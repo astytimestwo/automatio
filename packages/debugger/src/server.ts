@@ -390,7 +390,7 @@ export async function startDebugger(options: DebuggerOptions = {}): Promise<Debu
       response.statusCode = 200;
       response.setHeader('content-type', MIME[extname(file)] ?? 'application/octet-stream');
       response.setHeader('cache-control', 'no-cache');
-      if (name === 'index.html') response.setHeader('content-security-policy', "default-src 'self'; img-src 'self' blob: data:; style-src 'self' 'unsafe-inline'; connect-src 'self' ws://127.0.0.1:* ws://localhost:*; frame-ancestors 'none'");
+      if (name === 'index.html') response.setHeader('content-security-policy', "default-src 'self'; img-src 'self' blob: data:; font-src data:; style-src 'self' 'unsafe-inline'; connect-src 'self' ws://127.0.0.1:* ws://localhost:*; frame-ancestors 'none'");
       response.end(readFileSync(file));
     })().catch((error: unknown) => {
       response.statusCode = 500;

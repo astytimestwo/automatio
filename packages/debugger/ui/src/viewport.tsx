@@ -21,7 +21,7 @@ function Box({ box, layout, healing }: { box: OverlayBox; layout: ReturnType<typ
   if (!box.rect) return null;
   const rect = viewportRectToCanvas(layout, box.rect);
   const pad = 3;
-  const style = { left: `${rect.x - pad}px`, top: `${rect.y - pad}px`, width: `${Math.max(8, rect.width + pad * 2)}px`, height: `${Math.max(8, rect.height + pad * 2)}px` };
+  const style = { transform: `translate(${rect.x - pad}px, ${rect.y - pad}px)`, width: `${Math.max(8, rect.width + pad * 2)}px`, height: `${Math.max(8, rect.height + pad * 2)}px` };
   const label = box.state === 'healing' ? 'Self-healing…' : box.state === 'failed' ? (box.kind === 'expected' ? 'Expected here' : 'Selector failed') : box.state === 'healed' ? 'Healed' : box.state === 'gated' ? 'Waiting for you' : box.kind === 'blocker' ? (box.state === 'dismissed' ? 'Dismissed' : 'Blocker') : null;
   return (
     <div class={`box box-${box.kind} is-${box.state}${healing && box.state === 'healing' ? ' is-busy' : ''}`} style={style} data-state={box.state} data-kind={box.kind}>
@@ -189,7 +189,6 @@ export function Viewport({ state, connection }: { state: AppState; connection: C
             <div class={`page-edge${pageState ? ` is-${pageState}` : ''}`} style={{ left: `${layout.offsetX}px`, top: `${layout.offsetY}px`, width: `${layout.width}px`, height: `${layout.height}px` }}>
               {pageState === 'healing' && (
                 <>
-                  <span class="sweep" />
                   <span class="page-chip">Self-healing · looking for “{healingStep?.intent}”</span>
                 </>
               )}
