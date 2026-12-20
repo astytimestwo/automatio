@@ -837,4 +837,4 @@ setting belongs to the test harness and is never a library default.
 
 ## Licence
 
-TODO: not chosen yet.
+MIT. See [LICENSE](LICENSE).
