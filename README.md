@@ -1,24 +1,15 @@
-# selfheal
+# automatio: self-healing Playwright scripts
 
-Self-healing browser automation for Playwright scripts, with a live visual debugger.
+Your Playwright script runs on ordinary selectors, at ordinary speed, with no model involved. When a step fails because the site changed, a model is asked one question: *which element on this page does this step mean?* The answer is checked, the step continues, and the repaired selector is saved. The next run uses the saved one and makes no model call at all.
 
-Your script runs on ordinary selectors, at ordinary speed, with no model involved. When
-a step fails because the site changed, a model is asked one question: *which element on
-this page does this step mean?* The answer is validated, the step continues, and the
-repaired locator is written to a cache file. The next run uses the cache and makes no
-model call at all.
+There are two ways to supply the model:
 
-There are two ways to supply the model, and both are first-class:
+- **Your AI agent, through MCP.** Claude Code or another MCP client runs the script and answers the repair requests itself. No API key. This is the path that has been measured.
+- **A model API,** for unattended runs such as CI. The code is there (Google Gemini by default, or any OpenAI-compatible endpoint), but it has not made a real call yet.
 
-- **Your AI agent, through MCP.** The agent harness you already use (Claude Code or any
-  other MCP client) runs the script and answers the heal requests itself. No API key,
-  nothing to configure. This is the easiest way to start.
-- **A model API.** The script calls a model directly (Google Gemini by default, or any
-  OpenAI-compatible endpoint). This is what you want for unattended runs: CI, cron,
-  2 AM.
+It comes with a live debugger, a report you can open in a browser, and a test suite of 20 scenarios on a demo site that changes under the script.
 
-`selfheal` is a working name. It lives in one file (`packages/protocol/src/brand.ts`);
-`npm run rename -- newname` changes it everywhere.
+**Status:** version 0.1, Chromium only, not on npm. In the code the package is called `selfheal`, a working name. The npm package of that name is someone else's: don't install it. Run this from a clone, as shown below.
 
 > **Status of the numbers.** The [scoreboard](#scoreboard) below is a real measurement:
 > 40 scenario runs on two held-out seeds, healed by a real model through the agent path
@@ -52,11 +43,14 @@ Requirements: Node 22.18 or newer, and Chromium (the live view and takeover use 
 Chrome DevTools Protocol, so this version is Chromium only).
 
 ```bash
-git clone <this repository> && cd selfheal
+git clone https://github.com/astytimestwo/automatio.git && cd automatio
 npm install
 npm run build
 npm test                      # 92 tests; needs a Chromium that Playwright can launch
 ```
+
+The `npx selfheal` commands further down work only from inside this clone, after the build.
+Anywhere else, `npx` would look for the npm package of that name, which is someone else's.
 
 If Playwright's own Chromium does not run on your system (Alpine Linux, for example),
 install Chromium from your package manager and point the examples and tests at it:
@@ -78,7 +72,7 @@ That run has no healer, so a step that breaks simply fails. Give it one in eithe
 agent in plain words:
 
 ```bash
-claude mcp add selfheal -- npx selfheal mcp      # Claude Code; inside this repository .mcp.json already does it
+claude mcp add selfheal -- node /path/to/automatio/packages/debugger/bin/selfheal.mjs mcp   # Claude Code; inside this repository .mcp.json already does it
 ```
 
 > Run examples/export-invoice.ts with selfheal and heal whatever breaks.
@@ -468,7 +462,7 @@ unattended.
 the agent that drives a run is also its healer: there is no model API and no key.
 
 ```bash
-claude mcp add selfheal -- npx selfheal mcp        # Claude Code
+claude mcp add selfheal -- node /path/to/automatio/packages/debugger/bin/selfheal.mjs mcp   # Claude Code
 ```
 
 ```json
